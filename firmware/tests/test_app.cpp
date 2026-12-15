@@ -2543,6 +2543,73 @@ TEST("face down: off by default; a motion board lying face down stays lit") {
   CHECK(status["face_down"].is_bool() && !status["face_down"].as_bool());
 }
 
+TEST("backlight: with a fade time, turning the screen off ramps down instead of snapping") {
+  hg::DeviceProfile p = Rig::profile("ws://hermes.local:8765/gadget");
+  p.backlight_fade_ms = 300;
+  Rig r(p);
+  r.fake.backlight = true;
+  r.bring_online(true);
+  r.advance(400);
+  CHECK_EQ(r.fake.brightness, 100);
+  r.app.on_power_key();
+  r.advance(150);
+  CHECK(r.fake.brightness > 0 && r.fake.brightness < 100);  // halfway down the ramp
+  r.advance(200);
+  CHECK_EQ(r.fake.brightness, 0);
+}
+
+TEST("face: the Face item in settings cycles cat, radar and Hermes") {
+  Rig r;
+  r.bring_online(true);
+  r.app.console("set face cat");
+  CHECK(r.app.open_settings());
+  for (int i = 0; i < 30 && r.app.model().detail != "Face"; ++i) r.app.on_button(hg::Button::Down, true);
+  CHECK_EQ(r.app.model().detail, std::string("Face"));
+  CHECK(r.app.model().body.rfind("Cat\n", 0) == 0);
+  const char* const expected[] = {"radar", "hermes", "cat"};
+  for (const char* look : expected) {
+    r.app.on_button(hg::Button::Talk, true);
+    r.app.on_button(hg::Button::Talk, false);
+    CHECK_EQ(r.fake.kv["face"], std::string(look));
+  }
+  r.app.close_settings();
+}
+
+TEST("ready chime: the settings toggle turns it off and on, and is saved") {
+  Rig r;
+  r.bring_online(true);
+  CHECK(r.app.open_settings());
+  for (int i = 0; i < 40 && r.app.model().detail != "Ready chime"; ++i) r.app.on_button(hg::Button::Down, true);
+  CHECK_EQ(r.app.model().detail, std::string("Ready chime"));
+  CHECK(r.app.model().body.rfind("On\n", 0) == 0);
+  r.app.on_button(hg::Button::Talk, true);
+  r.app.on_button(hg::Button::Talk, false);
+  CHECK(r.app.model().body.rfind("Off\n", 0) == 0);
+  CHECK_EQ(r.fake.kv["ready_chime"], std::string("off"));
+  CHECK_EQ(r.app.console("set ready_chime loud"), std::string("@error ready_chime must be on or off"));
+  r.app.close_settings();
+}
+
+TEST("face: the profile's default face applies until set face picks another") {
+  hg::DeviceProfile p = Rig::profile("ws://hermes.local:8765/gadget");
+  p.default_face = "cat";
+  Rig r(p);
+  r.bring_online(true);
+  CHECK(r.app.model().cat_face && !r.app.model().radar_face);
+  r.app.console("set face radar");
+  CHECK(r.app.model().radar_face && !r.app.model().cat_face);
+  r.app.console("set face hermes");
+  CHECK(!r.app.model().cat_face && !r.app.model().radar_face);
+}
+
+TEST("face: set face takes cat, radar or hermes only") {
+  Rig r;
+  r.bring_online(true);
+  CHECK_EQ(r.app.console("set face radar"), std::string("@ok face"));
+  CHECK_EQ(r.app.console("set face hermes"), std::string("@ok face"));
+  CHECK_EQ(r.app.console("set face c"), std::string("@error face must be cat, radar or hermes"));
+}
+
 TEST("face down: set face_down_sleep takes on or off only, and the choice survives a restart") {
   Rig r(Rig::motion_profile());
   r.fake.backlight = true;
@@ -4850,6 +4917,22 @@ void tap_cancel(Rig& r) {
   r.app.on_button(hg::Button::Cancel, true);
   r.advance(50);
   r.app.on_button(hg::Button::Cancel, false);
+}
+
+TEST("sleep: the physical CANCEL key on the idle screen turns the screen off and wakes it; a swipe still opens the dashboard") {
+  Rig r(Rig::touch_profile());
+  r.fake.backlight = true;
+  r.bring_online(true);
+  r.server(kDashboard);
+  r.app.on_cancel_key(true);
+  r.app.on_cancel_key(false);
+  CHECK_EQ(r.fake.brightness, 0);
+  r.app.on_cancel_key(true);  // the press that wakes only wakes
+  r.app.on_cancel_key(false);
+  CHECK_EQ(r.fake.brightness, 100);
+  CHECK(r.app.screen() == hg::Screen::Ready);
+  tap_cancel(r);  // a swipe down: Button::Cancel
+  CHECK(r.app.screen() == hg::Screen::Dashboard);
 }
 
 size_t count_pixels(const FakeHal& fake, uint16_t color) {

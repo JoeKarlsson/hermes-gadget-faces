@@ -265,6 +265,11 @@ namespace hg::i18n {
   X(ProfileSettingNext,     "{0}\nSelect to switch to the next profile.") \
   X(ProfileSettingChoose,   "{0}\nSelect to choose a profile.") \
   X(ProfileGridSetting,     "Profiles per page") \
+  X(FaceSetting,            "Face") \
+  X(FaceValue,              "{0}\nSelect for another face.") \
+  X(ReadyChime,             "Ready chime") \
+  X(ReadyChimeOn,           "On\nTwo notes when it first connects.") \
+  X(ReadyChimeOff,          "Off\nIt connects quietly.") \
   X(ProfileGridValue,       "{0}\nSelect for another grid. A small screen shows fewer.") \
   X(ProfileCantSwitch,      "Can't switch now") \
   X(ProfileGreeting,        "Hi, I'm {0}") \

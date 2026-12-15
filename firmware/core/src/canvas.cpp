@@ -1,8 +1,10 @@
 #include "hg/canvas.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 #include "hg/font.hpp"
+#include "hg/font_aa.hpp"
 #include "hg/font_cjk.hpp"
 
 namespace hg {
@@ -12,10 +14,41 @@ void Canvas::set_clip_rows(int y0, int y1) {
   clip_y1_ = std::min(h_, y1);
 }
 
+namespace {
+uint16_t g_backdrop_key = 0;
+Backdrop g_backdrop = nullptr;
+Backdrop g_plate = nullptr;
+}  // namespace
+
+void set_backdrop(uint16_t key, Backdrop fn) { g_backdrop_key = key, g_backdrop = fn; }
+
+void set_text_plate(Backdrop plate) { g_plate = plate; }
+
+uint16_t backdrop_or(uint16_t color, int x, int y) {
+  if (!g_backdrop || color != g_backdrop_key) return color;
+  g_backdrop(x, y, 1, &color);
+  return color;
+}
+
+// Canvas::glow's falloff by squared distance: index d2 * 256 / r2, alpha (1 - d)(1 + d) of 256
+// with d the distance as a share of r (eases out: bright core, soft edge).
+const uint8_t* glow_alpha() {
+  static uint8_t table[256];
+  static bool built = false;
+  if (!built) {
+    for (int i = 0; i < 256; ++i) {
+      const float t = 1.0f - std::sqrt(i / 256.0f);
+      table[i] = static_cast<uint8_t>(std::min(255.0f, t * (2.0f - t) * 256));
+    }
+    built = true;
+  }
+  return table;
+}
+
 void Canvas::pixel(int x, int y, uint16_t color) {
   if (x < 0 || x >= w_ || y < clip_y0_ || y >= clip_y1_ || y >= h_) return;
   if (y < base_y_ || y >= base_y_ + rows_) return;
-  px_[(y - base_y_) * stride_ + x] = encode(color);
+  px_[(y - base_y_) * stride_ + x] = encode(backdrop_or(color, x + org_x_, y + org_y_));
 }
 
 void Canvas::fill_rect(int x, int y, int w, int h, uint16_t color) {
@@ -24,6 +57,15 @@ void Canvas::fill_rect(int x, int y, int w, int h, uint16_t color) {
   y0 = std::max(y0, base_y_);
   y1 = std::min(y1, base_y_ + rows_);
   if (x0 >= x1 || y0 >= y1) return;
+  if (g_backdrop && color == g_backdrop_key) {
+    for (int yy = y0; yy < y1; ++yy) {
+      uint16_t* row = px_ + (yy - base_y_) * stride_;
+      g_backdrop(x0 + org_x_, yy + org_y_, x1 - x0, row + x0);
+      if (swap_)
+        for (int xx = x0; xx < x1; ++xx) row[xx] = encode(row[xx]);
+    }
+    return;
+  }
   uint16_t c = encode(color);
   for (int yy = y0; yy < y1; ++yy) {
     std::fill(px_ + (yy - base_y_) * stride_ + x0, px_ + (yy - base_y_) * stride_ + x1, c);
@@ -104,6 +146,22 @@ void Canvas::bitmap1(int x, int y, int w, int h, const uint8_t* bits, uint16_t c
 
 int Canvas::text(int x, int y, std::string_view s, int scale, uint16_t color) {
   if (scale < 1) scale = 1;
+  if (g_backdrop && g_plate && !s.empty()) {
+    int wy0, wy1;
+    if (!row_window(wy0, wy1)) {
+      const int pad = 2 * scale;
+      constexpr int kMax = 512;
+      const int bx0 = std::max(0, x - pad), bx1 = std::min({w_, x + text_width(s, scale) + pad, bx0 + kMax});
+      uint16_t back[kMax], plate[kMax];
+      for (int yy = std::max(y, wy0); yy < std::min(y + line_height(scale), wy1) && bx1 > bx0; ++yy) {
+        uint16_t* row = px_ + (yy - base_y_) * stride_;
+        g_backdrop(bx0 + org_x_, yy + org_y_, bx1 - bx0, back);
+        g_plate(bx0 + org_x_, yy + org_y_, bx1 - bx0, plate);
+        for (int xx = bx0; xx < bx1; ++xx)
+          if (row[xx] == encode(back[xx - bx0])) row[xx] = encode(plate[xx - bx0]);
+      }
+    }
+  }
   for (size_t i = 0; i < s.size();) {
     const char32_t cp = font::next(s, i);
     if (font::columns(cp) == 2) {
@@ -120,6 +178,12 @@ int Canvas::text(int x, int y, std::string_view s, int scale, uint16_t color) {
       x += 2 * font::kCellWidth * scale;
       continue;
     }
+    if (cp >= font::aa::kFirst && cp <= font::aa::kLast && font::aa::current() != font::aa::FaceId::kNone) {
+      const font::aa::Face& f = font::aa::face(font::aa::current());
+      aa_glyph(x, y + font::kAsciiYOffset * scale, f.glyphs[cp - font::aa::kFirst], f.bits, scale, color);
+      x += font::kCellWidth * scale;
+      continue;
+    }
     const char* g = font::glyph(cp);
     const int y0 = y + font::kAsciiYOffset * scale;
     for (int row = 0; row < font::kGlyphHeight; ++row) {
@@ -132,6 +196,87 @@ int Canvas::text(int x, int y, std::string_view s, int scale, uint16_t color) {
     x += font::kCellWidth * scale;
   }
   return x;
+}
+
+// One anti-aliased glyph, its cell's top-left at (x, y), resampled from the source scale:
+// an area average when shrinking, bilinear when growing. Coverage blends `color` over what is
+// already there.
+void Canvas::aa_glyph(int x, int y, const font::aa::Glyph& g, const uint8_t* bits, int scale, uint16_t color) {
+  if (g.w == 0) return;
+  constexpr int S = font::aa::kSrcScale;
+  const uint8_t* src = bits + g.offset;
+  const int stride = (g.w + 1) / 2;
+  auto at = [&](int sx, int sy) -> int {
+    if (sx < 0 || sy < 0 || sx >= g.w || sy >= g.h) return 0;
+    const uint8_t b = src[sy * stride + sx / 2];
+    return (sx & 1) ? (b & 0x0F) : (b >> 4);
+  };
+  const float k = static_cast<float>(S) / scale;  // source pixels per output pixel
+  const int ox0 = static_cast<int>(std::floor(g.x / k)), ox1 = static_cast<int>(std::ceil((g.x + g.w) / k));
+  int oy0 = static_cast<int>(std::floor(g.y / k)), oy1 = static_cast<int>(std::ceil((g.y + g.h) / k));
+  int wy0, wy1;
+  if (row_window(wy0, wy1)) return;
+  oy0 = std::max(oy0, wy0 - y);
+  oy1 = std::min(oy1, wy1 - y);
+  const uint8_t cr = (color >> 11) & 0x1F, cg = (color >> 5) & 0x3F, cb = color & 0x1F;
+  for (int oy = oy0; oy < oy1; ++oy) {
+    uint16_t* row = px_ + (y + oy - base_y_) * stride_;
+    for (int ox = ox0; ox < ox1; ++ox) {
+      const int xx = x + ox;
+      if (xx < 0 || xx >= w_) continue;
+      float cov;  // 0..15
+      if (k <= 1.0f) {
+        const float fx = (ox + 0.5f) * k - 0.5f - g.x, fy = (oy + 0.5f) * k - 0.5f - g.y;
+        const int ix = static_cast<int>(std::floor(fx)), iy = static_cast<int>(std::floor(fy));
+        const float ax = fx - ix, ay = fy - iy;
+        cov = (at(ix, iy) * (1 - ax) + at(ix + 1, iy) * ax) * (1 - ay) +
+              (at(ix, iy + 1) * (1 - ax) + at(ix + 1, iy + 1) * ax) * ay;
+      } else {
+        const float sx0 = ox * k - g.x, sx1 = sx0 + k, sy0 = oy * k - g.y, sy1 = sy0 + k;
+        float sum = 0;
+        for (int iy = std::max(0, static_cast<int>(sy0)); iy < std::min<int>(g.h, static_cast<int>(std::ceil(sy1))); ++iy) {
+          const float wy = std::min(sy1, iy + 1.0f) - std::max(sy0, static_cast<float>(iy));
+          for (int ix = std::max(0, static_cast<int>(sx0)); ix < std::min<int>(g.w, static_cast<int>(std::ceil(sx1))); ++ix) {
+            const float wx = std::min(sx1, ix + 1.0f) - std::max(sx0, static_cast<float>(ix));
+            sum += at(ix, iy) * wx * wy;
+          }
+        }
+        cov = sum / (k * k);
+      }
+      const int a = static_cast<int>(cov * (256.0f / 15.0f) + 0.5f);  // 0..256
+      if (a <= 0) continue;
+      uint16_t& p = row[xx];
+      if (a >= 256) {
+        p = encode(color);
+        continue;
+      }
+      const uint16_t d = encode(p);  // encode() is its own inverse: a byte swap or nothing
+      const int dr = (d >> 11) & 0x1F, dg = (d >> 5) & 0x3F, db = d & 0x1F;
+      const int r = dr + (((cr - dr) * a) >> 8), gg = dg + (((cg - dg) * a) >> 8), b = db + (((cb - db) * a) >> 8);
+      p = encode(static_cast<uint16_t>((r << 11) | (gg << 5) | b));
+    }
+  }
+}
+
+void Canvas::glow(int cx, int cy, int r, uint16_t color) {
+  if (r <= 0) return;
+  int wy0, wy1;
+  if (row_window(wy0, wy1)) return;
+  const int cr = (color >> 11) & 0x1F, cg = (color >> 5) & 0x3F, cb = color & 0x1F;
+  const uint8_t* alpha = glow_alpha();
+  const int inv = (256 << 16) / (r * r);  // d2 * inv >> 16: the table index
+  for (int y = std::max(cy - r, wy0); y < std::min(cy + r + 1, wy1); ++y) {
+    uint16_t* row = px_ + (y - base_y_) * stride_;
+    for (int x = std::max(cx - r, 0); x < std::min(cx + r + 1, w_); ++x) {
+      const int d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+      if (d2 >= r * r) continue;
+      const int a = alpha[std::min(255, (d2 * inv) >> 16)];
+      const uint16_t d = encode(row[x]);
+      const int dr = (d >> 11) & 0x1F, dg = (d >> 5) & 0x3F, db = d & 0x1F;
+      row[x] = encode(static_cast<uint16_t>(((dr + ((cr - dr) * a >> 8)) << 11) | ((dg + ((cg - dg) * a >> 8)) << 5) |
+                                            (db + ((cb - db) * a >> 8))));
+    }
+  }
 }
 
 int Canvas::text_width(std::string_view s, int scale) {

@@ -34,6 +34,8 @@ bool App::menu_offered(Menu item) const {
     case Menu::WakeTalk: return profile_.talk_key && hal_.mic != nullptr && hal_.display != nullptr;
     case Menu::FaceDownSleep: return can_sleep_face_down();
     case Menu::Clock: return hal_.display != nullptr;
+    case Menu::Face: return hal_.display != nullptr;
+    case Menu::ReadyChime: return hal_.speaker != nullptr;
     case Menu::PowerOff: return hal_.power && hal_.power->can_power_off();
     case Menu::WifiSetup: return static_cast<bool>(on_wifi_setup);
     case Menu::Phone: return static_cast<bool>(on_phone_pair);
@@ -120,6 +122,11 @@ void App::settings_input(Button button, bool pressed) {
         console("set brightness " + std::to_string(next));
       }
       break;
+    case Menu::Face: {  // Joe edition: cat, then radar, then upstream's Hermes look
+      const std::string look = setting("face", profile_.default_face);
+      console(look == "cat" ? "set face radar" : look == "radar" ? "set face hermes" : "set face cat");
+      break;
+    }
     case Menu::TalkMode:
       if (hal_.mic) console(talk_mode_ == TalkMode::Hold ? "set talk_mode tap" : "set talk_mode hold");
       break;
@@ -191,6 +198,9 @@ void App::settings_input(Button button, bool pressed) {
       break;
     case Menu::ChargedSound:
       console(charged_sound_ ? "set charged_sound off" : "set charged_sound on");
+      break;
+    case Menu::ReadyChime:
+      console(setting("ready_chime", "on") != "off" ? "set ready_chime off" : "set ready_chime on");
       break;
     case Menu::TouchWake:
       console(touch_wake_ ? "set touch_wake off" : "set touch_wake on");
@@ -324,6 +334,7 @@ SettingRow App::settings_row(Menu item, const std::string& label, const std::str
       row.icon = Icon::Talk;
       row.value = hal_.mic ? tr(talk_mode_ == TalkMode::Hold ? i18n::Msg::TalkHold : i18n::Msg::TalkTap) : "";
       break;
+    case Menu::Face: row.icon = Icon::Screen; break;
     case Menu::Profile: row.icon = Icon::Person; break;
     case Menu::ProfileGrid: row.icon = Icon::Grid; break;
     case Menu::Microphone: row.icon = Icon::Mic; row.kind = Kind::Action; break;
@@ -345,6 +356,7 @@ SettingRow App::settings_row(Menu item, const std::string& label, const std::str
     case Menu::IdleTimer: row.icon = Icon::Timer; break;
     case Menu::TouchTalk: row.icon = Icon::Touch; row.kind = Kind::Toggle; row.level = touch_talk_; break;
     case Menu::TouchWake: row.icon = Icon::Touch; row.kind = Kind::Toggle; row.level = touch_wake_; break;
+    case Menu::ReadyChime: row.icon = Icon::Bell; row.kind = Kind::Toggle; row.level = setting("ready_chime", "on") != "off"; break;
     case Menu::FaceDownSleep: row.icon = Icon::FaceDown; row.kind = Kind::Toggle; row.level = face_down_sleep_; break;
     case Menu::Clock: row.icon = Icon::Clock; break;
     case Menu::PowerOff: row.icon = Icon::Power; row.kind = Kind::Action; break;
@@ -464,6 +476,12 @@ void App::settings_item(Menu item, UiModel& m) const {
       m.body = hal_.display && hal_.display->info().has_backlight ? std::to_string(brightness_) + "%\n" + tr(Msg::ChangesSaved)
                                                                : std::string(tr(Msg::BrightnessUnavailable));
       break;
+    case Menu::Face: {
+      const std::string look = setting("face", profile_.default_face);
+      m.detail = tr(Msg::FaceSetting);
+      m.body = tr(Msg::FaceValue, {look == "radar" ? "Radar" : look == "hermes" ? "Hermes" : "Cat"});
+      break;
+    }
     case Menu::TalkMode:
       m.detail = tr(Msg::TalkMode);
       m.body = tr(!hal_.mic ? Msg::NoMicDriver : talk_mode_ == TalkMode::Hold ? Msg::TalkModeHold : Msg::TalkModeTap);
@@ -568,6 +586,10 @@ void App::settings_item(Menu item, UiModel& m) const {
     case Menu::ChargedSound:
       m.detail = tr(Msg::ChargedSound);
       m.body = tr(charged_sound_ ? Msg::ChargedSoundOn : Msg::ChargedSoundOff);
+      break;
+    case Menu::ReadyChime:
+      m.detail = tr(Msg::ReadyChime);
+      m.body = tr(setting("ready_chime", "on") != "off" ? Msg::ReadyChimeOn : Msg::ReadyChimeOff);
       break;
     case Menu::TouchWake:
       m.detail = tr(Msg::TouchWake);

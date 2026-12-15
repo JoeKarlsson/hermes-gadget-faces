@@ -103,6 +103,8 @@ struct UiModel {
   // Show the mascot as large as fits, with headline/detail as a caption,
   // instead of the header + text layout.
   bool hero = false;
+  bool cat_face = false;  // Joe edition: animated pixel cat instead of the mascot (setting "face")
+  bool radar_face = false;  // Joe edition, experimental: a radar look across the whole panel (face=radar)
   uint8_t caption_lines = 1;  // hero: lines the detail may wrap to (then "..")
   bool name_target = false;   // hero: the caption sits in a panel that a tap opens the profile list from
   const mascot::Face* face = nullptr;  // drawn instead of the mascot; borrowed like `qr`
@@ -356,7 +358,7 @@ class Ui {
   EdgeRing ring_;
   ArcSweep ring_sweep_;
   int32_t ring_head64_ = 0;
-  uint8_t ring_fg_[3] = {0, 0, 0}, ring_bg_[3] = {0, 0, 0};
+  uint8_t ring_fg_[3] = {0, 0, 0};
   int32_t ring_dot_x16_ = 0, ring_dot_y16_ = 0, ring_dot_r2_ = 0;
   int16_t tick_cos_[60] = {}, tick_sin_[60] = {};
   int32_t tick_turn64_ = 0;

@@ -1,5 +1,7 @@
 #include "hg/app.hpp"
 
+#include <cctype>
+
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -67,7 +69,7 @@ constexpr uint32_t kBackoffMs[] = {1000, 2000, 4000, 8000, 15000, 30000};
 constexpr size_t kBackoffSteps = sizeof(kBackoffMs) / sizeof(kBackoffMs[0]);
 
 const char* const kSettingKeys[] = {"name", "server", "token", "talk_mode", "volume", "brightness", "screen_timeout", "battery_display", "battery_estimate", "language", "wifi_ssid", "wifi_pass",
-                                    "face_down_sleep", "clock", "time_format", "touch_wake", "battery_alert", "battery_alert_sound", "charging_notice", "charging_sound", "charged_notice", "charged_sound", "double_home", "wake_talk", "touch_talk", "profile_grid"};
+                                    "face_down_sleep", "clock", "time_format", "touch_wake", "battery_alert", "battery_alert_sound", "charging_notice", "charging_sound", "charged_notice", "charged_sound", "double_home", "wake_talk", "touch_talk", "profile_grid", "face", "ready_chime"};
 
 // NVS limits storage keys to 15 characters; keep the public setting name unchanged.
 std::string_view setting_storage_key(std::string_view key) {
@@ -743,6 +745,13 @@ void App::h_welcome(const json::Value& m) {
   // The held face stays only if the welcome names it, paired (else revoked, or a new route: the mascot).
   if (face_ && (!paired_ || m["face"].as_string() != face_->hash)) face_.reset();
   log(LogLevel::Info, paired_ ? "online (paired)" : "online (waiting for pairing approval)");
+  // Joe edition: a two-note bell (E5 then B5) the first time the device is
+  // ready after power-on.
+  static bool chimed = false;
+  if (paired_ && !chimed && setting("ready_chime", "on") != "off") {
+    static constexpr Tone kReadyChime[] = {{659, 160, 30, 7000}, {988, 380, 0, 7000}};
+    chimed = play_tones(kReadyChime, sizeof(kReadyChime) / sizeof(kReadyChime[0]));
+  }
   agent_profiles_.clear();
   for (const auto& p : m["profiles"].elements()) {
     if (agent_profiles_.size() >= kMaxProfiles) break;
@@ -1090,6 +1099,39 @@ void App::h_unpaired(const json::Value& m) {
 
 bool App::can_talk() const { return phase_ == Phase::Online && paired_ && ota_ != Ota::Receiving; }
 
+namespace {
+// Joe edition: Hermes's live status arrives as "is <verb>…" or a raw tool name
+// (MCP tools have no friendly label, e.g. "using mcp__homeassistant__get_state…").
+// Turn it into a short plain phrase for the thinking screen.
+std::string friendly_status(std::string s) {
+  if (s.empty()) return s;
+  std::string lower = s;
+  for (auto& ch : lower) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+  struct Rule { const char* needle; const char* phrase; };
+  static const Rule kRules[] = {
+      {"mcp__homeassistant__", "Checking the house"},
+      {"mcp__grafana__", "Checking the homelab"},
+      {"tool_search", "Finding the right tool"},
+      {"tool_describe", "Finding the right tool"},
+      {"skill", "Reading a skill"},
+      {"web_search", "Searching the web"},
+      {"web_extract", "Reading a web page"},
+      {"execute_code", "Working it out"},
+      {"terminal", "Working it out"},
+      {"memory", "Remembering"},
+      {"session_search", "Looking back"},
+      {"mcp__", "Using a connected tool"},
+  };
+  for (const auto& r : kRules)
+    if (lower.find(r.needle) != std::string::npos) return std::string(r.phrase) + "...";
+  if (lower.rfind("is ", 0) == 0) s = s.substr(3);  // "is querying data..." -> "Querying data..."
+  const auto colon = s.find(':');
+  if (colon != std::string::npos) s = s.substr(0, colon) + "...";  // drop any argument preview
+  if (!s.empty()) s[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(s[0])));
+  return s;
+}
+}  // namespace
+
 void App::h_turn_start(const json::Value& m) {
   wake_display();
   active_turn_ = m["turn"].as_string();
@@ -1106,6 +1148,7 @@ void App::h_turn_start(const json::Value& m) {
     mode_since_ = now();
   }
   status_.clear();
+  status_steps_ = 0;
 }
 
 void App::h_turn_end(const json::Value& m) {
@@ -1125,7 +1168,14 @@ void App::h_turn_end(const json::Value& m) {
 }
 
 void App::h_status(const json::Value& m) {
-  status_ = m["text"].as_string();
+  const std::string& raw = m["text"].as_string();
+  if (raw.empty()) {
+    status_.clear();
+  } else {
+    ++status_steps_;
+    status_ = friendly_status(raw);
+    if (status_steps_ > 1) status_ += " step " + std::to_string(status_steps_);
+  }
   last_turn_rx_ = now();
 }
 
@@ -1595,6 +1645,9 @@ void App::on_button(Button button, bool pressed, bool touch) {
       } else if (mode_ == Mode::Listening) cancel_listening("cancelled");
       else if (overlay_ != Overlay::None) dismiss_overlay();
       else if (mode_ == Mode::Thinking || mode_ == Mode::Responding) cancel_turn();
+      // Joe edition: the physical key (on_cancel_key), with nothing to cancel, turns the
+      // screen off, as PWR did before it became the talk key. A swipe down still opens the dashboard.
+      else if (cancel_key_ && hal_.display && hal_.display->info().has_backlight) on_power_key();
       else if (dashboard_ready_ && paired_) {
         overlay_ = Overlay::Dashboard;
         overlay_until_ = 0;
@@ -2408,6 +2461,10 @@ void App::update_model() {
   m.no.clear();
   m.qr = nullptr;
   m.face = face_ ? &*face_ : nullptr;
+  const std::string look = setting("face", profile_.default_face);
+  m.radar_face = look == "radar";
+  m.cat_face = look != "hermes" && !m.radar_face;
+  if (m.cat_face || m.radar_face) m.face = nullptr;  // the cat or the radar replaces any face Hermes sends
   m.dash.clear();
   m.hero = false;
   m.name_target = false;
@@ -2932,6 +2989,8 @@ std::string App::console(std::string_view raw) {
       return "@error face_down_sleep must be on or off";
     if (key == "touch_wake" && !value.empty() && value != "on" && value != "off")
       return "@error touch_wake must be on or off";
+    if (key == "ready_chime" && !value.empty() && value != "on" && value != "off")
+      return "@error ready_chime must be on or off";
     if (key == "battery_alert" && !value.empty() && value != "off" && !parse_battery_alert(value, nullptr))
       return "@error battery_alert must be off or up to 3 percentages from 1 to 50, like 10,5";
     if (key == "battery_alert_sound" && !value.empty() && value != "on" && value != "off")
@@ -2950,6 +3009,10 @@ std::string App::console(std::string_view raw) {
       return "@error wake_talk must be on or off";
     if (key == "touch_talk" && !value.empty() && value != "on" && value != "off")
       return "@error touch_talk must be on or off";
+    // Joe edition: which face the screen shows: the cat (default), the experimental radar, or
+    // upstream's Hermes look.
+    if (key == "face" && !value.empty() && value != "cat" && value != "radar" && value != "hermes")
+      return "@error face must be cat, radar or hermes";
     if (key == "profile_grid" && !value.empty() && value != "4" && value != "6" && value != "9" && value != "16")
       return "@error profile_grid must be 4, 6, 9 or 16";
     if (key == "clock" && !value.empty() &&

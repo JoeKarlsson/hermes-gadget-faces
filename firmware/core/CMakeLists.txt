@@ -7,8 +7,10 @@ set(HG_CORE_SOURCES
     src/app_phone.cpp
     src/app_timer.cpp
     src/canvas.cpp
+    src/cat_sprites.cpp
     src/crypto.cpp
     src/font5x7.cpp
+    src/font_aa.cpp
     src/font_cjk.cpp
     src/font_cjk_data.cpp
     src/i18n.cpp

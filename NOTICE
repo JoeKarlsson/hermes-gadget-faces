@@ -346,3 +346,18 @@ hardware facts are used and no Elecrow source code is copied.
 The optional OV5647 camera build fetches Espressif's `esp_video` 2.5.0 and `esp_ipa` 2.4.0 (Espressif MIT), plus `esp_cam_sensor` 2.6.0 (Apache License 2.0). The Espressif MIT license text is included in `LICENSES/Espressif-MIT.txt`.
 
 The Waveshare ESP32-P4-WIFI6-Touch-LCD-7B camera connector and SCCB wiring facts follow the vendor's Arduino camera preview example at commit `9fcd49a8c927a00f5583c22d568b3448addbe51c`: https://github.com/waveshareteam/ESP32-P4-WIFI6-Touch-LCD-7B/tree/9fcd49a8c927a00f5583c22d568b3448addbe51c/examples/arduino/examples/06_Camera_Preview. The vendor repository is Apache License 2.0. Only hardware facts are used; no vendor source code is copied.
+
+Joe edition additions
+---------------------
+This fork (JOE-EDITION.md) adds the following third-party material. The fork's
+own changes are under the MIT License above.
+
+The pixel cat in firmware/core/src/cat_sprites.cpp is converted from Cat 5 of
+the Pet Cats Pack by LuizMelo, https://luizmelo.itch.io/pet-cat-pack, released
+under Creative Commons Zero v1.0 Universal (CC0 1.0). The pack itself is not
+included.
+
+firmware/core/src/font_aa.cpp holds glyph coverage rendered from JetBrains Mono,
+https://github.com/JetBrains/JetBrainsMono, Copyright 2020 The JetBrains Mono
+Project Authors, SIL Open Font License 1.1. A Latin subset of the font is in
+joe-edition/fonts/ with its license, joe-edition/fonts/JetBrainsMono-OFL.txt.

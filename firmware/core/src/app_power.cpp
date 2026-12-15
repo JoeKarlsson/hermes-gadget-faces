@@ -57,6 +57,28 @@ void App::apply_backlight() {
   if (clock_showing_) level = std::min(level, std::max(5, brightness_ * kClockPercent / 100));
   if (display_dimmed_) level = std::min(level, 10);
   if (display_sleeping_ || face_down_) level = 0;
+  backlight_target_ = level;
+  if (!profile_.backlight_fade_ms || backlight_shown_ < 0) {
+    backlight_shown_ = level;
+    hal_.display->set_backlight(static_cast<uint8_t>(level));
+    return;
+  }
+  backlight_from_ = backlight_shown_;
+  backlight_fade_at_ = now();
+  fade_backlight();
+}
+
+// Moves the brightness along its ramp, eased in and out (smoothstep); power_tick calls it.
+void App::fade_backlight() {
+  if (backlight_shown_ < 0 || backlight_shown_ == backlight_target_ || !hal_.display) return;
+  const uint32_t t = now() - backlight_fade_at_, fade = profile_.backlight_fade_ms;
+  int level = backlight_target_;
+  if (t < fade) {
+    const float p = static_cast<float>(t) / fade, e = p * p * (3 - 2 * p);
+    level = backlight_from_ + static_cast<int>((backlight_target_ - backlight_from_) * e);
+  }
+  if (level == backlight_shown_) return;
+  backlight_shown_ = level;
   hal_.display->set_backlight(static_cast<uint8_t>(level));
 }
 
@@ -296,6 +318,7 @@ void App::dismiss_battery_alert() {
 }
 
 void App::power_tick() {
+  fade_backlight();
   if (hal_.power && (!power_read_at_ || now() - power_read_at_ >= 5000)) {
     power_status_ = hal_.power->read();
     power_read_at_ = now();

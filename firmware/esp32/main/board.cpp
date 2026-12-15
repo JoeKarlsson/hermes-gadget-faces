@@ -151,8 +151,17 @@ BoardConfig make() {
   b.amoled.rst = 1;
   b.touch.rst = 2;
   b.codec.mclk = 16;
-  b.pwr_key = {};  // This model has no TCA9554: PWR's short press is read from the AXP2101.
-  b.axp_power_key = true;
+  b.pwr_key = {};  // This model has no TCA9554.
+  // Joe edition: the top PWR key also reaches GPIO3 through an inverter (high while
+  // pressed), so it is the talk button, as on the Muse firmware; BOOT (bottom) cancels.
+  // Its short press is no longer read from the AXP2101 (that toggled the screen on every
+  // talk); a long hold still powers the board off in the PMIC.
+  b.buttons = {3, 0, -1, -1};
+  b.buttons.talk_active_high = true;
+  b.buttons.cancel_sleeps = true;  // BOOT on the idle screen turns the screen off
+  b.talk_label = "TOP";
+  b.cancel_label = "BOOT";
+  b.axp_power_key = false;
   b.light_sleep = true;
   b.battery_curve = hg::kAmoled175cCurve;
   b.battery_charge_curve = hg::kAmoled175cChargeCurve;

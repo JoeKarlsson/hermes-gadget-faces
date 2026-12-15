@@ -776,6 +776,8 @@ class Buttons {
     int gpio = -1;
     hg::Button id = hg::Button::Talk;
     bool pressed = false;
+    bool active_high = false;
+    bool sleeps = false;  // the cancel key with ButtonConfig::cancel_sleeps
     uint8_t stable = 0;
   };
   Button buttons_[4];

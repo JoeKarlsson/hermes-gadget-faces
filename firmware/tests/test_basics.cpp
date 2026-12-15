@@ -166,6 +166,23 @@ TEST("canvas: drawing respects the row clip") {
   CHECK_EQ(lit, 20);
 }
 
+TEST("canvas: a backdrop replaces background fills, in panel coordinates, and leaves other colours") {
+  std::vector<uint16_t> px(10 * 10, 0xFFFF);
+  hg::Canvas c(px.data(), 10, 10, false);
+  c.set_origin(5, 3);  // this canvas's (0, 0) is panel (5, 3)
+  hg::set_backdrop(0, [](int x, int y, int n, uint16_t* out) {
+    for (int i = 0; i < n; ++i) out[i] = static_cast<uint16_t>((x + i) * 100 + y);
+  });
+  c.fill_rect(0, 0, 2, 1, 0);  // the background: the backdrop at panel (5, 3) and (6, 3)
+  c.fill_rect(0, 1, 1, 1, 1);  // a near-black that must stay (QR modules)
+  c.pixel(2, 0, 0);
+  hg::set_backdrop(0, nullptr);  // global: off again for the other tests
+  CHECK_EQ(px[0], uint16_t(503));
+  CHECK_EQ(px[1], uint16_t(603));
+  CHECK_EQ(px[2], uint16_t(703));
+  CHECK_EQ(px[10], uint16_t(1));
+}
+
 TEST("canvas: a band canvas writes only the rows its framebuffer holds") {
   // A 10x10 canvas over a buffer that holds rows [4, 7), with a guard row on
   // either side: every primitive stays inside the rows it holds.

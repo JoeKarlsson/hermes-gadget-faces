@@ -273,6 +273,11 @@ struct PowerRail {
 
 struct ButtonConfig {
   int talk = -1, cancel = -1, up = -1, down = -1;  // active-low GPIOs, -1 = absent
+  // Joe edition: the talk GPIO reads high while pressed (the 1.75C's PWR key
+  // reaches GPIO3 through an inverter), so it gets a pull-down instead of a pull-up.
+  bool talk_active_high = false;
+  // Joe edition: the cancel key, with nothing to cancel, turns the screen off (App::on_cancel_key).
+  bool cancel_sleeps = false;
 };
 
 // A quadrature rotary encoder on two GPIOs. Each detent is an Up or Down press.

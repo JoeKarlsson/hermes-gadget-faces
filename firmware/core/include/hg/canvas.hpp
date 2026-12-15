@@ -7,11 +7,25 @@
 #include <string_view>
 #include <vector>
 
+#include "hg/font_aa.hpp"
+
 namespace hg {
 
 constexpr uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) {
   return static_cast<uint16_t>(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
 }
+
+// Joe edition: a picture painted, in panel coordinates, wherever a canvas fills or sets
+// pixels in the colour `key` (the UI's background), instead of that flat colour. nullptr: off.
+// It writes the n pixels from panel (x, y) rightwards into `out`, in native byte order.
+using Backdrop = void (*)(int x, int y, int n, uint16_t* out);
+void set_backdrop(uint16_t key, Backdrop fn);
+// The colour at panel pixel (x, y) for a pixel meant to be `color`.
+uint16_t backdrop_or(uint16_t color, int x, int y);
+// Joe edition: with a backdrop on, text sits on a plate: inside each text run's box,
+// pixels still showing the backdrop are repainted with `plate` (same coordinates), so the
+// text reads over a busy backdrop and anything else drawn there stays. nullptr: no plates.
+void set_text_plate(Backdrop plate);
 
 class Canvas {
  public:
@@ -26,6 +40,9 @@ class Canvas {
   Canvas(uint16_t* pixels, int width, int height, bool swap_bytes, int stride = 0, int base_y = 0, int rows = 0)
       : px_(pixels), w_(width), h_(height), stride_(stride > 0 ? stride : width), swap_(swap_bytes),
         base_y_(base_y), rows_(rows > 0 ? rows : height) {}
+
+  // Where this canvas's (0, 0) sits on the panel, for the backdrop.
+  void set_origin(int x, int y) { org_x_ = x, org_y_ = y; }
 
   int width() const { return w_; }
   int height() const { return h_; }
@@ -42,6 +59,8 @@ class Canvas {
   void fill_round_rect(int x, int y, int w, int h, int r, uint16_t color);
   void fill_circle(int cx, int cy, int r, uint16_t color);
   void ring(int cx, int cy, int r, int thickness, uint16_t color);
+  // A soft disc: `color` at the centre fading to nothing at r, blended over what is there.
+  void glow(int cx, int cy, int r, uint16_t color);
   // The part of a ring facing right (dir > 0) or left (dir < 0), about +-55 degrees.
   void arc(int cx, int cy, int r, int thickness, int dir, uint16_t color);
   // 1-bit bitmap (row-major, MSB first, rows padded to bytes): set bits are
@@ -62,6 +81,7 @@ class Canvas {
                int band_rows);
 
  private:
+  void aa_glyph(int x, int y, const font::aa::Glyph& g, const uint8_t* bits, int scale, uint16_t color);
   uint16_t encode(uint16_t c) const { return swap_ ? static_cast<uint16_t>((c >> 8) | (c << 8)) : c; }
   // The framebuffer rows this canvas can write: the clip rows clipped to the
   // rows the buffer holds. `true` when the window is empty.
@@ -77,6 +97,7 @@ class Canvas {
   int base_y_, rows_;
   int clip_y0_ = 0;
   int clip_y1_ = 1 << 30;
+  int org_x_ = 0, org_y_ = 0;
 };
 
 // Greedy word wrap to `max_chars` columns. Honours '\n'; breaks words longer

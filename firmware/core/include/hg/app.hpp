@@ -40,6 +40,8 @@ struct DeviceProfile {
   std::string board = "unknown";
   std::string firmware = "0.0.0";
   std::string default_name = "Hermes Gadget";
+  // Joe edition: the look when the "face" setting is unset: cat, radar or hermes (upstream's).
+  std::string default_face = "hermes";
   std::string default_server_url;
   std::string default_access_token;
   uint32_t mic_rate = 16000;
@@ -71,6 +73,8 @@ struct DeviceProfile {
   // Frame timing (hg::FrameStats, the console's `perf` command): on from boot,
   // the frame budget, and how often a summary goes to the log (0: never).
   bool frame_stats = false;
+  // Joe edition: brightness changes (dim, sleep, wake) ramp over this long; 0: at once.
+  uint16_t backlight_fade_ms = 0;
   uint32_t frame_budget_us = FrameStats::kDefaultBudgetUs;
   uint32_t frame_log_ms = 10000;
   // Room for a face from Hermes (docs/protocol.md#faces): about 27 KB, and its message at once.
@@ -233,6 +237,13 @@ class App {
   // the settings menu it is Back: the menu closes and the screen stays lit.
   // Wi-Fi and the Hermes connection stay up.
   void on_power_key();
+  // Joe edition: the physical CANCEL key (BOOT on the 1.75C). Button::Cancel, except a
+  // short press with nothing to cancel turns the screen off; touch swipes keep Button::Cancel.
+  void on_cancel_key(bool pressed) {
+    cancel_key_ = true;
+    on_button(Button::Cancel, pressed);
+    cancel_key_ = false;
+  }
   // Dozing (System::set_dozing): the port's loop may wait this long for events.
   static constexpr uint32_t kDozeWaitMs = 100;
   // The longest recording; the recording buffer holds this much (RecordingBuffer::bytes_for).
@@ -372,6 +383,7 @@ class App {
   void power_tick();
   // The one writer of the panel's backlight level (App::apply_backlight).
   void apply_backlight();
+  void fade_backlight();  // Joe edition: one step of the ramp apply_backlight started
   // What keeps the panel busy for the user; the screen timeout and the resting
   // clock share it so the two lists cannot drift.
   bool screen_busy() const;
@@ -482,6 +494,9 @@ class App {
   TalkMode talk_mode_ = TalkMode::Hold;
   uint8_t volume_ = 70;
   uint8_t brightness_ = 100;
+  // Joe edition: the brightness ramp (profile backlight_fade_ms). shown -1: nothing set yet.
+  int backlight_shown_ = -1, backlight_from_ = 0, backlight_target_ = 0;
+  uint32_t backlight_fade_at_ = 0;
   i18n::Lang lang_ = i18n::Lang::En;
   struct AgentProfile {
     std::string id, name;
@@ -530,7 +545,7 @@ class App {
   bool lang_auto_ = false;
   std::optional<i18n::Lang> hermes_lang_;  // from the last `welcome` that named one this firmware has
   enum class Menu : uint8_t { Closed, Volume, Brightness, TalkMode, TouchTalk, Profile, ProfileGrid, Microphone, Speaker, Display, Inputs,
-                              Info, Power, BatteryAlert, BatteryAlertSound, ChargingNotice, ChargingSound, ChargedNotice, ChargedSound, IdleTimer, TouchWake, FaceDownSleep, Clock, PowerOff, WifiSetup, Phone, Language, DoubleHome, WakeTalk, Back };
+                              Info, Power, BatteryAlert, BatteryAlertSound, ChargingNotice, ChargingSound, ChargedNotice, ChargedSound, IdleTimer, TouchWake, FaceDownSleep, Clock, PowerOff, WifiSetup, Phone, Language, DoubleHome, WakeTalk, Face, ReadyChime, Back };
   enum class HardwareCheck : uint8_t { None, Microphone, Speaker, Display, Inputs };
   Menu menu_ = Menu::Closed;
   // The settings list's scroll in pixels, and where it eases to. It follows the
@@ -728,8 +743,10 @@ class App {
   bool reply_unread_ = false;
   bool cancel_held_ = false;
   bool cancel_long_fired_ = false;
+  bool cancel_key_ = false;  // Joe edition: this Cancel came from the physical key (on_cancel_key)
   uint32_t cancel_down_at_ = 0;
   std::string status_;
+  int status_steps_ = 0;  // Joe edition: tool steps this turn, shown with the status
   std::string user_echo_;
   int scroll_ = -1;
   uint32_t page_at_ = 0;  // when long text turns its next page

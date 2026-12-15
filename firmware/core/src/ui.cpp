@@ -1,4 +1,5 @@
 #include "hg/ui.hpp"
+#include "hg/cat_sprites.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,25 +8,61 @@
 #include <vector>
 
 #include "hg/font.hpp"
+#include "hg/font_aa.hpp"
 
 namespace hg {
 namespace {
 
+// Joe edition: three looks, picked by the "face" setting (Ui::draw_frame).
+// face=cat (default): pink #FF4FD8 as the accent, warm paper #ECE6DA for the text, ink #1A1A1A
+// for bars, JetBrains Mono.
+// face=radar (experimental): a green radar screen with a white grid across the whole panel
+// (radar_backdrop), orange accents, white and pale green text on dark plates (radar_plate).
+// face=hermes: upstream's palette, mascot and 5x7 bitmap font, and any face Hermes sends.
+// Status colours (green, red, blue) are upstream's in every look, so states read the same.
+struct Theme {
+  uint16_t bar, text, dim, faint, accent, accent_dim;
+  font::aa::FaceId face;
+};
+constexpr Theme kHermesTheme = {rgb565(24, 31, 42),   rgb565(232, 238, 242), rgb565(132, 146, 160),
+                                rgb565(52, 62, 76),   rgb565(242, 179, 61),  rgb565(110, 82, 30),
+                                font::aa::FaceId::kNone};
+constexpr Theme kCatTheme = {rgb565(26, 26, 26),   rgb565(236, 230, 218), rgb565(154, 148, 138),
+                             rgb565(74, 70, 66),   rgb565(255, 79, 216),  rgb565(110, 34, 96),
+                             font::aa::FaceId::kJetBrainsMono};
+constexpr Theme kRadarTheme = {rgb565(40, 75, 30),    rgb565(250, 255, 240), rgb565(206, 230, 190),
+                               rgb565(44, 84, 32),    rgb565(255, 150, 40),  rgb565(150, 80, 20),
+                               font::aa::FaceId::kJetBrainsMono};
+bool g_radar = false;  // the radar look is on: captions avoid the status green and blue
+// Black that must stay black (QR modules, the colour test). With the radar on it is one blue
+// step off true black, so the backdrop, which replaces true-black fills, leaves it alone.
+uint16_t ink() { return g_radar ? rgb565(0, 0, 8) : rgb565(0, 0, 0); }
 // The background on backlit panels; emissive panels use true black (Ui::bg_).
 constexpr uint16_t kBg = rgb565(10, 14, 20);
-constexpr uint16_t kBar = rgb565(24, 31, 42);
-constexpr uint16_t kText = rgb565(232, 238, 242);
-constexpr uint16_t kDim = rgb565(132, 146, 160);
-constexpr uint16_t kFaint = rgb565(52, 62, 76);
-constexpr uint16_t kAccent = rgb565(242, 179, 61);
+uint16_t kBar = kHermesTheme.bar;
+uint16_t kText = kHermesTheme.text;
+uint16_t kDim = kHermesTheme.dim;
+uint16_t kFaint = kHermesTheme.faint;
+uint16_t kAccent = kHermesTheme.accent;
+uint16_t kAccentDim = kHermesTheme.accent_dim;
 constexpr uint16_t kGreen = rgb565(61, 214, 140);
 constexpr uint16_t kBlue = rgb565(90, 169, 242);
 constexpr uint16_t kRed = rgb565(242, 95, 92);
 constexpr uint16_t kYellow = rgb565(242, 201, 76);
 constexpr uint16_t kGreenDim = rgb565(28, 92, 62);
 constexpr uint16_t kBlueDim = rgb565(52, 96, 140);
-constexpr uint16_t kAccentDim = rgb565(110, 82, 30);
 constexpr uint16_t kRedDim = rgb565(122, 44, 44);
+
+// Switches the palette and text face; true when that changed anything.
+bool apply_theme(const UiModel& m) {
+  const Theme& t = m.radar_face ? kRadarTheme : m.cat_face ? kCatTheme : kHermesTheme;
+  g_radar = m.radar_face;
+  if (font::aa::current() == t.face && kAccent == t.accent) return false;
+  kBar = t.bar, kText = t.text, kDim = t.dim, kFaint = t.faint;
+  kAccent = t.accent, kAccentDim = t.accent_dim;
+  font::aa::set_face(t.face);
+  return true;
+}
 
 class Hash {
  public:
@@ -246,6 +283,235 @@ mascot::Frame mascot_frame(const UiModel& m) {
 }
 
 // `b` (from mascot::pick) in `ink`, or the colour face at b's size, in b's frame.
+// Joe edition: the animated pixel cat (Pet Cats Pack by LuizMelo, Cat 5, CC0). Picks the frame
+// for the screen's state; m.frame advances about 10 times a second.
+struct CatPick { uint16_t index; const cat::Strip* strip; };
+
+CatPick cat_frame(const UiModel& m) {
+  using cat::Anim;
+  auto at = [](Anim a, uint32_t tick) {
+    const cat::Strip& s = cat::strip(a);
+    return CatPick{static_cast<uint16_t>(s.first + tick % s.count), &s};
+  };
+  const uint32_t f = m.frame;
+  switch (m.screen) {
+    case Screen::Listening: return at(Anim::Sitting, 0);
+    case Screen::Thinking: {
+      const uint32_t k = f % 40;  // lick a paw, then a quick scratch
+      return k < 30 ? at(Anim::Lick1, k / 2) : at(Anim::Itch, k / 3);
+    }
+    case Screen::Responding:
+      if (m.speaking) return at(Anim::Meow, f / 2);
+      break;
+    case Screen::Connecting:
+    case Screen::Updating: return at(Anim::Sitting, 0);
+    default: break;
+  }
+  // Idle: mostly the idle loop, with a lick, a lie-down and a stretch now and then.
+  const uint32_t k = f % 300;
+  if (k < 180) return at(Anim::Idle, k / 2);
+  if (k < 195) return at(Anim::Lick2, (k - 180) / 3);
+  if (k < 235) return at(Anim::Laying, std::min<uint32_t>((k - 195) / 5, 7));
+  if (k < 274) return at(Anim::Stretch, (k - 235) / 3);
+  return at(Anim::Idle, k / 2);
+}
+
+// The cat in the size*size square at (x, y), centred on where it is in its animation.
+// `fill`: scale to this animation's own width (a still); otherwise to the whole frame, so the
+// cat keeps one size as its animations change.
+void draw_cat(Canvas& c, int x, int y, int size, const CatPick& p, bool fill = false) {
+  const uint16_t* px = cat::frame(p.index);
+  const int cx = x + size / 2, cy = y + size / 2;
+  // The cat straight on the black screen, as large as fits the face's square.
+  const int scale = std::max(1, size / (fill ? p.strip->x1 - p.strip->x0 : cat::kW));
+  // Centre where the cat actually is (this animation's bounds), not the padded frame.
+  const int bw = (p.strip->x1 - p.strip->x0) * scale, bh = (p.strip->y1 - p.strip->y0) * scale;
+  const int ox = cx - bw / 2 - p.strip->x0 * scale, oy = cy - bh / 2 - p.strip->y0 * scale;
+  for (int r = 0; r < cat::kH; ++r)
+    for (int col = 0; col < cat::kW; ++col) {
+      const uint16_t v = px[r * cat::kW + col];
+      if (v != cat::kTransparent) c.fill_rect(ox + col * scale, oy + r * scale, scale, scale, v);
+    }
+}
+
+// Joe edition, experimental (face=radar): a dragon-ball-radar look. The whole round
+// panel is the radar's glass (radar_backdrop, painted wherever the UI fills with its
+// background); the face's square holds the blips: glowing orange dots around an arrow that
+// marks where you are. Ready: the blips breathe. Listening: they swell with the mic.
+// Thinking: a ping rings out from the centre and the blips flicker as they are found.
+// Speaking: they pulse together.
+uint16_t mix565(uint16_t a, uint16_t b, int t256) {  // t256 = 0: a, 256: b
+  auto ch = [&](int shift, int mask) {
+    const int x = (a >> shift) & mask, y = (b >> shift) & mask;
+    return (x + (y - x) * t256 / 256) & mask;
+  };
+  return static_cast<uint16_t>((ch(11, 0x1F) << 11) | (ch(5, 0x3F) << 5) | ch(0, 0x1F));
+}
+
+// The glass and grid colours by distance from the centre: a smooth falloff to a darker rim.
+constexpr int kRadarShades = 32;
+uint16_t g_radar_glass[kRadarShades], g_radar_line[kRadarShades];
+void radar_shades() {
+  for (int k = 0; k < kRadarShades; ++k) {
+    const int t = k * k * 256 / ((kRadarShades - 1) * (kRadarShades - 1));  // darkens mostly near the rim
+    g_radar_glass[k] = mix565(rgb565(88, 138, 62), rgb565(38, 66, 28), t);
+    g_radar_line[k] = mix565(rgb565(220, 244, 206), rgb565(120, 150, 106), t);
+  }
+}
+constexpr uint16_t kBezel = rgb565(206, 210, 214), kBezelEdge = rgb565(120, 124, 130), kBezelLip = rgb565(70, 72, 76);
+constexpr uint16_t kBlipGlow = rgb565(240, 140, 40), kBlipCore = rgb565(255, 236, 170);
+int g_radar_cx = 0, g_radar_cy = 0, g_radar_r = 1, g_radar_cell = 40;
+
+int g_radar_glass2 = 1, g_radar_shade_mul = 0;  // the glass radius squared; d2 * mul >> 20: the shade
+
+// A row of the radar's glass from panel (x, y): a silver bezel at the rim, then the green glass,
+// darker toward its edge, with a 2 px grid through the centre. `plate`: the dark glass under
+// text, the grid showing through faintly. Incremental per pixel: no divisions in the loop.
+void radar_fill(int x, int y, int n, uint16_t* out, bool plate) {
+  const int cell = g_radar_cell, R = g_radar_r;
+  int dx = x - g_radar_cx;
+  const int dy = y - g_radar_cy;
+  const bool hline = ((dy % cell) + cell) % cell < 2;
+  int gx = ((dx % cell) + cell) % cell;
+  int d2 = dx * dx + dy * dy;
+  const int glass2 = g_radar_glass2, lip2 = (R - R / 22 + 2) * (R - R / 22 + 2), edge2 = (R - 2) * (R - 2);
+  for (int i = 0; i < n; ++i) {
+    const bool line = hline || gx < 2;
+    if (plate) {
+      out[i] = line ? rgb565(46, 78, 38) : rgb565(14, 32, 10);
+    } else if (d2 >= glass2) {
+      out[i] = d2 >= edge2 ? kBezelEdge : d2 < lip2 ? kBezelLip : kBezel;
+    } else {
+      const int k = std::min(kRadarShades - 1, (d2 * g_radar_shade_mul) >> 20);
+      out[i] = line ? g_radar_line[k] : g_radar_glass[k];
+    }
+    d2 += 2 * dx + 1;
+    ++dx;
+    if (++gx == cell) gx = 0;
+  }
+}
+void radar_backdrop(int x, int y, int n, uint16_t* out) { radar_fill(x, y, n, out, false); }
+void radar_plate(int x, int y, int n, uint16_t* out) { radar_fill(x, y, n, out, true); }
+
+void radar_blip(Canvas& c, int x, int y, int r) {
+  if (r <= 0) return;
+  c.glow(x, y, r * 3, kBlipGlow);
+  c.fill_circle(x, y, r, rgb565(255, 170, 60));
+  c.glow(x, y, r, kBlipCore);
+}
+
+// `field_y0`..`field_y1`: the rows the blips drift through, as on the radar when you walk:
+// they all slide together, wrap from one edge to the other and shrink near an edge so the
+// redrawn rows never cut a glow off. An empty field (the clock): they stay put.
+void draw_radar(Canvas& c, int x, int y, int size, const UiModel& m, int field_y0 = 0, int field_y1 = 0) {
+  const int cx = x + size / 2, cy = y + size / 2;
+  const uint32_t f = m.frame;
+  const int base = std::max(2, size / 17);
+  const bool moving = field_y1 > field_y0;
+  // Where the balls are, in thousandths of the face's size from its centre.
+  static constexpr int kBlips[][2] = {{-60, -60}, {50, -70}, {0, 10}, {-560, 120}, {-520, -40}, {380, -380}, {-40, 420}};
+  constexpr int kCount = sizeof(kBlips) / sizeof(kBlips[0]);
+  const bool scanning = m.screen == Screen::Thinking || m.screen == Screen::Connecting || m.screen == Screen::Updating;
+  // Each blip's size for this state: what it eases toward.
+  float target[kCount];
+  for (int i = 0; i < kCount; ++i) {
+    float r = base;
+    switch (m.screen) {
+      case Screen::Listening: r = base * 0.45f; break;  // embers: the voice takes the stage
+      case Screen::Thinking:
+        if (((f / 3) + static_cast<uint32_t>(i) * 2) % 7 >= 5) r = 0;  // found, lost, found again
+        break;
+      case Screen::Responding:
+        if (m.speaking) r = base * (1.12f + 0.18f * std::sin(f * 1.4f + i));
+        break;
+      case Screen::Connecting:
+      case Screen::Updating: r = 0; break;
+      case Screen::Clock: break;
+      default: r = base * (1.0f + 0.25f * std::sin(f * 0.18f + i * 1.7f)); break;
+    }
+    target[i] = r;
+  }
+  // The live state carries over between frames and screens, and every change eases in, so a
+  // new state never snaps: the walk (distance, heading, speed), each blip's size, the ping, the
+  // voice rings. `voice` holds the mic level of the last 32 frames, for the ripples.
+  // `power_on`: a sweep after the radar was dark or off screen (0..1 as it spreads, then off);
+  // `found`: the flash when an answer arrives after Thinking (1, decaying).
+  static float walk_x = 0, walk_y = 0, travel = 0, speed = 1.1f, ping_fade = 0, listen_fade = 0, radius[kCount] = {};
+  static float power_on = 2, found = 0;
+  static uint8_t voice[32] = {};
+  static uint32_t last_frame = 0;
+  static Screen last_screen = Screen::Boot;
+  static bool started = false;
+  if (moving && (!started || f != last_frame)) {
+    if (!started || f - last_frame > 10) {  // first drawn, or back after a second or more away
+      for (int i = 0; i < kCount; ++i) radius[i] = 0;  // the blips grow in behind the sweep
+      power_on = 0, ping_fade = 0, listen_fade = 0;
+      started = true, last_frame = f;
+    }
+    if (last_screen == Screen::Thinking && m.screen == Screen::Responding) found = 1;
+    last_screen = m.screen;
+    const bool listening = m.screen == Screen::Listening;
+    const float want = m.screen == Screen::Thinking ? 2.6f : listening ? 0.15f : 1.1f;
+    for (uint32_t k = std::min<uint32_t>(f - last_frame, 5); k > 0; --k) {  // one easing step per frame passed
+      voice[(f - k + 1) % 32] = static_cast<uint8_t>(listening ? std::min(100, static_cast<int>(m.level)) : 0);
+      speed += (want - speed) * 0.15f;
+      ping_fade += ((scanning ? 1.0f : 0.0f) - ping_fade) * 0.25f;
+      listen_fade += ((listening ? 1.0f : 0.0f) - listen_fade) * 0.3f;
+      found *= 0.78f;
+      if (power_on <= 1) power_on += 0.11f;
+      for (int i = 0; i < kCount; ++i) radius[i] += (target[i] - radius[i]) * 0.3f;
+      const float heading = 0.5f + 0.9f * std::sin(travel * 0.006f);  // meanders, mostly down and right
+      walk_x += std::cos(heading) * speed, walk_y += std::sin(heading) * speed * 0.6f, travel += speed;
+    }
+    last_frame = f;
+  }
+  // Listening: ripples leave your arrow, one every 3 frames, each as bright and thick as the
+  // voice was when it left, fading as it spreads.
+  if (moving && listen_fade > 0.02f) {
+    const int t = std::max(3, size / 70);  // thinner rings break up where they run along a row
+    for (uint32_t age = 0; age < 30; age += 3) {
+      const uint32_t born = f - f % 3 - age, grown = f - born;  // births on a fixed beat: a ring keeps its level
+      const int level = voice[born % 32];
+      const int a = static_cast<int>(listen_fade * level * 2.4f * (30 - static_cast<int>(grown)) / 30);  // of 256
+      if (a > 8)
+        c.ring(cx, cy, size / 10 + static_cast<int>(grown) * size / 55, t + level / 40,
+               mix565(g_radar_glass[4], kBlipCore, std::min(240, a)));
+    }
+  }
+  if (moving && power_on <= 1) {  // the power-on sweep: one bright ring out to the rim
+    const int reach = size * 7 / 10, rr = static_cast<int>(power_on * reach);
+    c.ring(cx, cy, rr, std::max(3, size / 50), mix565(kBlipCore, g_radar_glass[4], static_cast<int>(power_on * 230)));
+  }
+  const float ping_alpha = moving ? ping_fade : (scanning ? 1.0f : 0.0f);
+  if (ping_alpha > 0.05f) {
+    const int reach = size * 55 / 100, ping = static_cast<int>((f * size / 40) % reach);  // the ping ring
+    const int fade = 256 - static_cast<int>(ping_alpha * (256 - ping * 200 / reach));
+    c.ring(cx, cy, ping, std::max(2, size / 70), mix565(rgb565(255, 255, 240), g_radar_glass[4], fade));
+  }
+  for (int i = 0; i < kCount; ++i) {
+    int bx = cx + kBlips[i][0] * size / 1000, by = cy + kBlips[i][1] * size / 1000;
+    int edge = 1 << 20;  // how far the blip is from the field's nearest edge
+    if (moving) {
+      const int fw = c.width(), fh = field_y1 - field_y0;
+      bx = ((bx + static_cast<int>(walk_x)) % fw + fw) % fw;
+      by = field_y0 + ((by - field_y0 + static_cast<int>(walk_y)) % fh + fh) % fh;
+      edge = std::min(std::min(bx, fw - 1 - bx), std::min(by - field_y0, field_y1 - 1 - by));
+    }
+    const float swell = moving ? 1.0f + 0.9f * found : 1.0f;  // found it: every blip flares once
+    const int r = std::min(static_cast<int>((moving ? radius[i] : target[i]) * swell + 0.5f), edge / 3);  // glow reaches 3r
+    radar_blip(c, bx, by, r);
+  }
+  // Listening: your arrow glows with your voice, a blip of its own.
+  if (moving && listen_fade > 0.02f) {
+    const int level = std::min(100, static_cast<int>(m.level));
+    c.glow(cx, cy, static_cast<int>(listen_fade * (size / 12 + level * size / 260)), kBlipGlow);
+    c.glow(cx, cy, static_cast<int>(listen_fade * (size / 30 + level * size / 900)), kBlipCore);
+  }
+  // You are here: a small red arrow at the centre.
+  const int a = std::max(3, size / 22);
+  for (int row = 0; row < a; ++row) c.fill_rect(cx - row / 2, cy - a / 2 + row, row + 1, 1, rgb565(200, 30, 30));
+}
+
 void draw_face(Canvas& c, int x, int y, const mascot::Bitmap& b, const mascot::Face* face, uint16_t ink) {
   if (face && face->rgb565) {
     const mascot::Band& band = face->band(b.frame);
@@ -260,6 +526,8 @@ void draw_face(Canvas& c, int x, int y, const mascot::Bitmap& b, const mascot::F
 uint32_t hero_anim_key(const UiModel& m) {
   Hash h;
   h.val(mascot_frame(m));
+  if (m.cat_face) return h.val(cat_frame(m).index).get();  // Joe edition: the cat's own frame
+  if (m.radar_face) return h.val(m.frame).val(m.level / 10).get();  // the blips pulse every frame
   switch (m.screen) {
     case Screen::Listening: h.val(m.frame % 3).val(m.level / 20); break;
     case Screen::Thinking:
@@ -284,6 +552,7 @@ uint16_t tone_color(DashRow::Tone t) {
 }
 
 uint16_t caption_color(Screen s) {
+  if (g_radar && (s == Screen::Listening || s == Screen::Thinking)) return kText;  // not green on green
   switch (s) {
     case Screen::Listening: return kGreen;
     case Screen::Thinking: return kBlue;
@@ -422,8 +691,10 @@ Canvas Ui::canvas() {
   // frame_origin_, so row y lives at buffer row y + oy_ - frame_origin_, which is
   // what base_y_ = frame_origin_ - oy_ makes Canvas index arithmetic produce.
   const int rows = display_.framebuffer_rows();
-  return Canvas(display_.framebuffer() + ox_, info_.width, info_.height, info_.swap_bytes, panel_.width,
-                frame_origin_ - oy_, rows > 0 ? rows : panel_.height);
+  Canvas c(display_.framebuffer() + ox_, info_.width, info_.height, info_.swap_bytes, panel_.width,
+           frame_origin_ - oy_, rows > 0 ? rows : panel_.height);
+  c.set_origin(ox_, oy_);  // for the backdrop, which is in panel coordinates
+  return c;
 }
 
 void Ui::flush(int y0, int y1) { push(y0 + oy_, y1 + oy_); }
@@ -519,6 +790,18 @@ void Ui::draw_frame(const UiModel& m) {
   // A display that holds only a band of rows cannot resend rows it missed, so it
   // asks for the whole screen again rather than leave a stale band on the panel.
   if (display_.take_redraw_request()) valid_ = false;
+  if (apply_theme(m)) {  // Joe edition: a new theme repaints everything
+    valid_ = false;
+    g_radar_cx = panel_.width / 2, g_radar_cy = panel_.height / 2;
+    g_radar_r = std::min(panel_.width, panel_.height) / 2;
+    g_radar_cell = std::max(8, g_radar_r * 2 / 11);  // about eleven squares across, like the radar
+    const int glass = g_radar_r - g_radar_r / 22;
+    g_radar_glass2 = glass * glass;
+    g_radar_shade_mul = (kRadarShades << 20) / g_radar_glass2;
+    radar_shades();
+    set_backdrop(bg_, m.radar_face ? radar_backdrop : nullptr);
+    set_text_plate(m.radar_face ? radar_plate : nullptr);
+  }
   // The edge ring (round panels). One that appears or goes repaints the panel once: without a
   // ring the bands own its pixels in the UI square's corners. A banded framebuffer no longer
   // holds the rows a change would resend, so any change repaints it. Otherwise only the
@@ -908,7 +1191,7 @@ void Ui::draw_content(Canvas& c, const UiModel& m) {
 
   if (m.color_test) {
     const uint16_t colors[] = {rgb565(255, 0, 0), rgb565(0, 255, 0), rgb565(0, 0, 255),
-                               rgb565(255, 255, 255), rgb565(0, 0, 0)};
+                               rgb565(255, 255, 255), ink()};
     for (int i = 0; i < 5; ++i) {
       const int left = w * i / 5, right = w * (i + 1) / 5;
       c.fill_rect(left, y0, right - left, y1 - y0, colors[i]);
@@ -1466,7 +1749,7 @@ bool Ui::draw_qr(Canvas& c, const UiModel& m, int y0, int y1) {
   for (int y = 0; y < n; ++y) {
     for (int x = 0; x < n; ++x) {
       if (m.qr->at(x, y)) {
-        c.fill_rect(x0 + (x + pad) * scale, py0 + (y + pad) * scale, scale, scale, rgb565(0, 0, 0));
+        c.fill_rect(x0 + (x + pad) * scale, py0 + (y + pad) * scale, scale, scale, ink());
       }
     }
   }
@@ -1539,6 +1822,12 @@ void Ui::hero_anim_rows(const UiModel& m, int& y0, int& y1) const {
     bottom = std::max(bottom, hi);
   };
   const int reach = size * 280 / 1000;  // outermost wave radius + stroke
+  if (m.cat_face || m.radar_face) {  // Joe edition: the cat and the radar animate in every state
+    add(my - size / 6, my + size + size / 10);
+    y0 = std::max(top - 1, layout_.top_h);
+    y1 = std::min(bottom + 2, static_cast<int>(info_.height) - layout_.bottom_h);
+    return;
+  }
   switch (m.screen) {
     case Screen::Listening: {
       int ey = my + size * a.ear_cup.y / 1000;
@@ -1578,7 +1867,15 @@ void Ui::draw_hero(Canvas& c, const UiModel& m) {
   const int size = g.size, mx = g.x, my = g.y;
   const mascot::Anchors& a = mascot::anchors(m.face);
   const mascot::Bitmap b = mascot::pick(size, mascot_frame(m), m.face);
-  draw_face(c, mx, my, b, m.face, kText);
+  if (m.radar_face) {
+    int field_y0, field_y1;
+    hero_anim_rows(m, field_y0, field_y1);
+    draw_radar(c, mx, my, size, m, field_y0, field_y1);
+  } else if (m.cat_face) {
+    draw_cat(c, mx, my, size, cat_frame(m));
+  } else {
+    draw_face(c, mx, my, b, m.face, kText);
+  }
   const int stroke = std::max(2, size / 48);
   auto waves = [&](int cx, int cy, int dir, int lit, int phase, uint16_t on, uint16_t dim, int r0) {
     for (int i = 0; i < 3; ++i) {
@@ -1597,7 +1894,7 @@ void Ui::draw_hero(Canvas& c, const UiModel& m) {
       c.fill_circle(tx + i * gap, ty - i * gap / 2, r, i == active ? on : dim);
     }
   };
-  switch (m.screen) {
+  if (!m.cat_face && !m.radar_face) switch (m.screen) {
     case Screen::Listening: {
       int lit = 1 + std::min(2, m.level / 34);
       waves(mx + size * a.ear_cup.x / 1000, my + size * a.ear_cup.y / 1000, +1, lit,
@@ -1666,7 +1963,6 @@ void Ui::set_ring(const EdgeRing& ring) {
     case EdgeRing::Kind::Comet:
       ring_head64_ = static_cast<int32_t>(ring.head % 360) * 64;
       channels(ring.colour, ring_fg_);
-      channels(bg_, ring_bg_);
       break;
     case EdgeRing::Kind::Ticks: {
       if (ring.turn64 != tick_turn64_) turn_ticks(ring.turn64);  // a new minute's shift
@@ -1712,7 +2008,9 @@ uint16_t Ui::ring_pixel(int dx, int dy) const {
       if (a <= 0) return bg_;
       if (a >= 256) return ring_.colour;
       const auto mix = [a](uint8_t f, uint8_t b) { return static_cast<uint8_t>((f * a + b * (256 - a) + 128) >> 8); };
-      return rgb565(mix(ring_fg_[0], ring_bg_[0]), mix(ring_fg_[1], ring_bg_[1]), mix(ring_fg_[2], ring_bg_[2]));
+      uint8_t under[3];  // what the tail fades into: the background, or the backdrop at this pixel
+      channels(backdrop_or(bg_, dx + panel_.width / 2, dy + panel_.height / 2), under);
+      return rgb565(mix(ring_fg_[0], under[0]), mix(ring_fg_[1], under[1]), mix(ring_fg_[2], under[2]));
     }
     case EdgeRing::Kind::Ticks: {
       const int32_t ex = dx * 16 - ring_dot_x16_, ey = dy * 16 - ring_dot_y16_;
@@ -1784,7 +2082,7 @@ void Ui::update_ring(const RingBox& box) {
     for (int run = 0; run < 2; ++run) {
       const int x1 = std::min<int>(row.x1[run], box.x1);
       for (int x = std::max<int>(row.x0[run], box.x0); x < x1; ++x) {
-        uint16_t c = ring_pixel(x - cx, y - cy);
+        uint16_t c = backdrop_or(ring_pixel(x - cx, y - cy), x, y);
         if (panel_.swap_bytes) c = static_cast<uint16_t>((c >> 8) | (c << 8));
         if (line[x] == c) continue;
         line[x] = c;
@@ -2056,7 +2354,7 @@ void Ui::draw_clock(const UiModel& m) {
   // The ring's ticks go on with the clock: each push paints them, turned with this minute's
   // shift (edge_ring), and a new second moves only the dot (draw_frame, update_ring).
   const uint32_t key = Hash().add(m.clock_time).add(m.clock_date).val(m.clock_minute).val(m.lang)
-                           .add(m.face ? m.face->hash : std::string()).get();
+                           .add(m.face ? m.face->hash : std::string()).val(m.cat_face).val(m.radar_face).get();
   if (valid_ && full_face_ == FullFace::Clock && key == face_hash_) return;  // invalidate() repaints it too
   full_face_ = FullFace::Clock;
   face_hash_ = key;
@@ -2166,7 +2464,14 @@ void Ui::draw_clock(const UiModel& m) {
       }
     }
 
-    if (face_y >= 0) draw_face(panel, cx + dx - face.size / 2, face_y + dy, face, m.face, kText);
+    if (face_y >= 0 && m.cat_face) {  // Joe edition: the cat sleeps on the clock
+      const cat::Strip& sleep = cat::strip(cat::Anim::Sleep1);
+      draw_cat(panel, cx + dx - face.size / 2, face_y + dy, face.size, CatPick{sleep.first, &sleep}, true);
+    } else if (face_y >= 0 && m.radar_face) {  // the radar's blips, still, on the clock
+      draw_radar(panel, cx + dx - face.size / 2, face_y + dy, face.size, m);
+    } else if (face_y >= 0) {
+      draw_face(panel, cx + dx - face.size / 2, face_y + dy, face, m.face, kText);
+    }
     panel.text(cx + dx - Canvas::text_width(m.clock_time, k) / 2, time_y + dy, m.clock_time, k, kText);
     if (Canvas::text_width(m.clock_date, ds) <= avail(date_y, date_y + Canvas::line_height(ds)))
       panel.text(cx + dx - Canvas::text_width(m.clock_date, ds) / 2, date_y + dy, m.clock_date, ds, kDim);

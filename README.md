@@ -1,3 +1,5 @@
+> **Joe edition:** a personal fork for the Waveshare ESP32-S3-Touch-AMOLED-1.75C with a pixel cat face, a radar face and top-button talk. See [JOE-EDITION.md](JOE-EDITION.md). Everything below is upstream's README.
+
 <p align="center">
   <img src="docs/images/logo.png" width="64" alt="Hermes Gadget logo">
 </p>
