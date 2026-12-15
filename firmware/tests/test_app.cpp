@@ -2623,6 +2623,7 @@ TEST("face: without the Joe edition, only the hermes face, and no Face item in s
   CHECK(!r.app.model().cat_face && !r.app.model().radar_face);
   CHECK_EQ(r.app.console("set face hermes"), std::string("@ok face"));
   CHECK_EQ(r.app.console("set face cat"), std::string("@error this build has only the hermes face (the others are the Joe edition's)"));
+  CHECK_EQ(r.app.console("set face c"), std::string("@error this build has only the hermes face (the others are the Joe edition's)"));
   CHECK(r.app.open_settings());
   for (int i = 0; i < 40; ++i) {
     CHECK(r.app.model().detail != "Face");
