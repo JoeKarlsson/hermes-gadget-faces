@@ -34,13 +34,23 @@ if(HG_BUILD_TESTS)
   add_test(NAME hg_core_tests COMMAND hg_core_tests)
 
   # The CJK font's tests, against a core built with it (docs/cjk.md), whatever HG_CJK_FONT says.
-  hg_core_library(hg_core_cjk ON)
+  hg_core_library(hg_core_cjk ON ON)
   add_executable(hg_cjk_tests tests/main.cpp tests/test_cjk.cpp)
   target_link_libraries(hg_cjk_tests PRIVATE hg_core_cjk)
   if(MSVC)
     target_compile_options(hg_cjk_tests PRIVATE /utf-8)
   endif()
   add_test(NAME hg_cjk_tests COMMAND hg_cjk_tests)
+
+  # The App and its settings against a core without the Joe edition's faces (core/CMakeLists.txt),
+  # as most boards build it: it must link without their data and offer only Hermes's face.
+  hg_core_library(hg_core_plain OFF OFF)
+  add_executable(hg_plain_tests tests/main.cpp tests/test_app.cpp)
+  target_link_libraries(hg_plain_tests PRIVATE hg_core_plain)
+  if(MSVC)
+    target_compile_options(hg_plain_tests PRIVATE /utf-8)
+  endif()
+  add_test(NAME hg_plain_tests COMMAND hg_plain_tests)
 
   # TailTiny's Noise channel AEAD (esp32/components/TAILTINY.md) against RFC 8439. The vendored
   # C uses GCC builtins, so not on MSVC.

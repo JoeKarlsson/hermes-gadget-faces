@@ -2461,10 +2461,12 @@ void App::update_model() {
   m.no.clear();
   m.qr = nullptr;
   m.face = face_ ? &*face_ : nullptr;
+#if HG_JOE_EDITION
   const std::string look = setting("face", profile_.default_face);
   m.radar_face = look == "radar";
   m.cat_face = look != "hermes" && !m.radar_face;
   if (m.cat_face || m.radar_face) m.face = nullptr;  // the cat or the radar replaces any face Hermes sends
+#endif
   m.dash.clear();
   m.hero = false;
   m.name_target = false;
@@ -3013,6 +3015,8 @@ std::string App::console(std::string_view raw) {
     // upstream's Hermes look.
     if (key == "face" && !value.empty() && value != "cat" && value != "radar" && value != "hermes")
       return "@error face must be cat, radar or hermes";
+    if (key == "face" && !HG_JOE_EDITION && !value.empty() && value != "hermes")
+      return "@error this build has only the hermes face (the others are the Joe edition's)";
     if (key == "profile_grid" && !value.empty() && value != "4" && value != "6" && value != "9" && value != "16")
       return "@error profile_grid must be 4, 6, 9 or 16";
     if (key == "clock" && !value.empty() &&

@@ -14,6 +14,10 @@ A personal fork of [Hermes Gadget](https://github.com/Adolanium/hermes-gadget-sd
 - **Plain thinking status**: Hermes's raw tool names become short phrases ("Checking the house... step 2").
 - **Small touches**: a two-note chime the first time it comes online after power-on (`set ready_chime off` to mute), and brightness fades over 0.3 s when the screen dims, sleeps or wakes.
 
+## Which boards get it
+
+Only builds with `CONFIG_HG_JOE_EDITION` (on by default for the 1.75C, under "Hermes Gadget" in menuconfig). The cat sprites and font add about 140 KB, which the boards with 1.94 MB app slots and big images (the Waveshare P4 7B) have no room for, so every other board builds upstream's look: no `face` setting beyond `hermes`, no Face menu item. The ready chime, fades and status phrases are in every build; the button change is the 1.75C's own.
+
 ## Build and flash
 
 The browser installer flashes upstream's release images, not this fork. Build it with ESP-IDF v6.1:
@@ -42,7 +46,7 @@ set face hermes   # upstream's look
 
 ## Tests and previews
 
-The host unit tests run as upstream's do (`cmake -S firmware -B build && cmake --build build && ctest --test-dir build`). They run against upstream's look, which stays the default in the portable core; the ESP32 build sets `DeviceProfile::default_face` to `cat`.
+The host unit tests run as upstream's do (`cmake -S firmware -B build && cmake --build build && ctest --test-dir build`). They run against upstream's look, which stays the default in the portable core; the ESP32 build sets `DeviceProfile::default_face` to `cat` when the Joe edition is on. `hg_plain_tests` runs the App tests again against a core built without it, as the other boards build it.
 
 `joe-edition/tools/preview_*.cpp` drive the real App and Ui code through the test harness on a 466 px round panel and write a PPM per screen, for every face. Build `hg_core` first, then:
 

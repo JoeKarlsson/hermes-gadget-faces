@@ -57,10 +57,12 @@ constexpr uint16_t kRedDim = rgb565(122, 44, 44);
 bool apply_theme(const UiModel& m) {
   const Theme& t = m.radar_face ? kRadarTheme : m.cat_face ? kCatTheme : kHermesTheme;
   g_radar = m.radar_face;
-  if (font::aa::current() == t.face && kAccent == t.accent) return false;
+  if (kAccent == t.accent) return false;  // every theme has its own accent
   kBar = t.bar, kText = t.text, kDim = t.dim, kFaint = t.faint;
   kAccent = t.accent, kAccentDim = t.accent_dim;
+#if HG_JOE_EDITION
   font::aa::set_face(t.face);
+#endif
   return true;
 }
 
@@ -282,7 +284,7 @@ mascot::Frame mascot_frame(const UiModel& m) {
   return still ? mascot::Frame::Idle : f;
 }
 
-// `b` (from mascot::pick) in `ink`, or the colour face at b's size, in b's frame.
+#if HG_JOE_EDITION
 // Joe edition: the animated pixel cat (Pet Cats Pack by LuizMelo, Cat 5, CC0). Picks the frame
 // for the screen's state; m.frame advances about 10 times a second.
 struct CatPick { uint16_t index; const cat::Strip* strip; };
@@ -333,6 +335,7 @@ void draw_cat(Canvas& c, int x, int y, int size, const CatPick& p, bool fill = f
       if (v != cat::kTransparent) c.fill_rect(ox + col * scale, oy + r * scale, scale, scale, v);
     }
 }
+#endif  // HG_JOE_EDITION
 
 // Joe edition, experimental (face=radar): a dragon-ball-radar look. The whole round
 // panel is the radar's glass (radar_backdrop, painted wherever the UI fills with its
@@ -512,6 +515,7 @@ void draw_radar(Canvas& c, int x, int y, int size, const UiModel& m, int field_y
   for (int row = 0; row < a; ++row) c.fill_rect(cx - row / 2, cy - a / 2 + row, row + 1, 1, rgb565(200, 30, 30));
 }
 
+// `b` (from mascot::pick) in `ink`, or the colour face at b's size, in b's frame.
 void draw_face(Canvas& c, int x, int y, const mascot::Bitmap& b, const mascot::Face* face, uint16_t ink) {
   if (face && face->rgb565) {
     const mascot::Band& band = face->band(b.frame);
@@ -526,7 +530,9 @@ void draw_face(Canvas& c, int x, int y, const mascot::Bitmap& b, const mascot::F
 uint32_t hero_anim_key(const UiModel& m) {
   Hash h;
   h.val(mascot_frame(m));
+#if HG_JOE_EDITION
   if (m.cat_face) return h.val(cat_frame(m).index).get();  // Joe edition: the cat's own frame
+#endif
   if (m.radar_face) return h.val(m.frame).val(m.level / 10).get();  // the blips pulse every frame
   switch (m.screen) {
     case Screen::Listening: h.val(m.frame % 3).val(m.level / 20); break;
@@ -1871,8 +1877,10 @@ void Ui::draw_hero(Canvas& c, const UiModel& m) {
     int field_y0, field_y1;
     hero_anim_rows(m, field_y0, field_y1);
     draw_radar(c, mx, my, size, m, field_y0, field_y1);
+#if HG_JOE_EDITION
   } else if (m.cat_face) {
     draw_cat(c, mx, my, size, cat_frame(m));
+#endif
   } else {
     draw_face(c, mx, my, b, m.face, kText);
   }
@@ -2464,10 +2472,13 @@ void Ui::draw_clock(const UiModel& m) {
       }
     }
 
+#if HG_JOE_EDITION
     if (face_y >= 0 && m.cat_face) {  // Joe edition: the cat sleeps on the clock
       const cat::Strip& sleep = cat::strip(cat::Anim::Sleep1);
       draw_cat(panel, cx + dx - face.size / 2, face_y + dy, face.size, CatPick{sleep.first, &sleep}, true);
-    } else if (face_y >= 0 && m.radar_face) {  // the radar's blips, still, on the clock
+    } else
+#endif
+    if (face_y >= 0 && m.radar_face) {  // the radar's blips, still, on the clock
       draw_radar(panel, cx + dx - face.size / 2, face_y + dy, face.size, m);
     } else if (face_y >= 0) {
       draw_face(panel, cx + dx - face.size / 2, face_y + dy, face, m.face, kText);
