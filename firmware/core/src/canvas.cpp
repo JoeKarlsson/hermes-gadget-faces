@@ -178,12 +178,14 @@ int Canvas::text(int x, int y, std::string_view s, int scale, uint16_t color) {
       x += 2 * font::kCellWidth * scale;
       continue;
     }
+#if HG_JOE_EDITION
     if (cp >= font::aa::kFirst && cp <= font::aa::kLast && font::aa::current() != font::aa::FaceId::kNone) {
       const font::aa::Face& f = font::aa::face(font::aa::current());
       aa_glyph(x, y + font::kAsciiYOffset * scale, f.glyphs[cp - font::aa::kFirst], f.bits, scale, color);
       x += font::kCellWidth * scale;
       continue;
     }
+#endif
     const char* g = font::glyph(cp);
     const int y0 = y + font::kAsciiYOffset * scale;
     for (int row = 0; row < font::kGlyphHeight; ++row) {
@@ -198,6 +200,7 @@ int Canvas::text(int x, int y, std::string_view s, int scale, uint16_t color) {
   return x;
 }
 
+#if HG_JOE_EDITION
 // One anti-aliased glyph, its cell's top-left at (x, y), resampled from the source scale:
 // an area average when shrinking, bilinear when growing. Coverage blends `color` over what is
 // already there.
@@ -257,6 +260,7 @@ void Canvas::aa_glyph(int x, int y, const font::aa::Glyph& g, const uint8_t* bit
     }
   }
 }
+#endif  // HG_JOE_EDITION
 
 void Canvas::glow(int cx, int cy, int r, uint16_t color) {
   if (r <= 0) return;

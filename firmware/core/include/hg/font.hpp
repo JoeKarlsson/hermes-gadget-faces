@@ -16,6 +16,11 @@ constexpr int kCellWidth = 6;
 #ifndef HG_CJK_FONT
 #define HG_CJK_FONT 0
 #endif
+// The Joe edition's cat and radar faces with their anti-aliased text (-DHG_JOE_EDITION=1,
+// core/CMakeLists.txt). Off, the "face" setting is Hermes only and none of their data is built in.
+#ifndef HG_JOE_EDITION
+#define HG_JOE_EDITION 0
+#endif
 #if HG_CJK_FONT
 constexpr int kCellHeight = 13;
 constexpr int kAsciiYOffset = 3;

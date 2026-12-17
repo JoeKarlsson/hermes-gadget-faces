@@ -57,10 +57,12 @@ constexpr uint16_t kRedDim = rgb565(122, 44, 44);
 bool apply_theme(const UiModel& m) {
   const Theme& t = m.radar_face ? kRadarTheme : m.cat_face ? kCatTheme : kHermesTheme;
   g_radar = m.radar_face;
-  if (font::aa::current() == t.face && kAccent == t.accent) return false;
+  if (kAccent == t.accent) return false;  // every theme has its own accent
   kBar = t.bar, kText = t.text, kDim = t.dim, kFaint = t.faint;
   kAccent = t.accent, kAccentDim = t.accent_dim;
+#if HG_JOE_EDITION
   font::aa::set_face(t.face);
+#endif
   return true;
 }
 
@@ -282,7 +284,7 @@ mascot::Frame mascot_frame(const UiModel& m) {
   return still ? mascot::Frame::Idle : f;
 }
 
-// `b` (from mascot::pick) in `ink`, or the colour face at b's size, in b's frame.
+#if HG_JOE_EDITION
 // Joe edition: the animated pixel cat (Pet Cats Pack by LuizMelo, Cat 5, CC0). Picks the frame
 // for the screen's state; m.frame advances about 10 times a second.
 struct CatPick { uint16_t index; const cat::Strip* strip; };
@@ -511,7 +513,9 @@ void draw_radar(Canvas& c, int x, int y, int size, const UiModel& m, int field_y
   const int a = std::max(3, size / 22);
   for (int row = 0; row < a; ++row) c.fill_rect(cx - row / 2, cy - a / 2 + row, row + 1, 1, rgb565(200, 30, 30));
 }
+#endif  // HG_JOE_EDITION
 
+// `b` (from mascot::pick) in `ink`, or the colour face at b's size, in b's frame.
 void draw_face(Canvas& c, int x, int y, const mascot::Bitmap& b, const mascot::Face* face, uint16_t ink) {
   if (face && face->rgb565) {
     const mascot::Band& band = face->band(b.frame);
@@ -526,8 +530,10 @@ void draw_face(Canvas& c, int x, int y, const mascot::Bitmap& b, const mascot::F
 uint32_t hero_anim_key(const UiModel& m) {
   Hash h;
   h.val(mascot_frame(m));
+#if HG_JOE_EDITION
   if (m.cat_face) return h.val(cat_frame(m).index).get();  // Joe edition: the cat's own frame
   if (m.radar_face) return h.val(m.frame).val(m.level / 10).get();  // the blips pulse every frame
+#endif
   switch (m.screen) {
     case Screen::Listening: h.val(m.frame % 3).val(m.level / 20); break;
     case Screen::Thinking:
@@ -792,6 +798,7 @@ void Ui::draw_frame(const UiModel& m) {
   if (display_.take_redraw_request()) valid_ = false;
   if (apply_theme(m)) {  // Joe edition: a new theme repaints everything
     valid_ = false;
+#if HG_JOE_EDITION
     g_radar_cx = panel_.width / 2, g_radar_cy = panel_.height / 2;
     g_radar_r = std::min(panel_.width, panel_.height) / 2;
     g_radar_cell = std::max(8, g_radar_r * 2 / 11);  // about eleven squares across, like the radar
@@ -801,6 +808,7 @@ void Ui::draw_frame(const UiModel& m) {
     radar_shades();
     set_backdrop(bg_, m.radar_face ? radar_backdrop : nullptr);
     set_text_plate(m.radar_face ? radar_plate : nullptr);
+#endif
   }
   // The edge ring (round panels). One that appears or goes repaints the panel once: without a
   // ring the bands own its pixels in the UI square's corners. A banded framebuffer no longer
@@ -1867,13 +1875,16 @@ void Ui::draw_hero(Canvas& c, const UiModel& m) {
   const int size = g.size, mx = g.x, my = g.y;
   const mascot::Anchors& a = mascot::anchors(m.face);
   const mascot::Bitmap b = mascot::pick(size, mascot_frame(m), m.face);
+#if HG_JOE_EDITION
   if (m.radar_face) {
     int field_y0, field_y1;
     hero_anim_rows(m, field_y0, field_y1);
     draw_radar(c, mx, my, size, m, field_y0, field_y1);
   } else if (m.cat_face) {
     draw_cat(c, mx, my, size, cat_frame(m));
-  } else {
+  } else
+#endif
+  {
     draw_face(c, mx, my, b, m.face, kText);
   }
   const int stroke = std::max(2, size / 48);
@@ -2464,12 +2475,15 @@ void Ui::draw_clock(const UiModel& m) {
       }
     }
 
+#if HG_JOE_EDITION
     if (face_y >= 0 && m.cat_face) {  // Joe edition: the cat sleeps on the clock
       const cat::Strip& sleep = cat::strip(cat::Anim::Sleep1);
       draw_cat(panel, cx + dx - face.size / 2, face_y + dy, face.size, CatPick{sleep.first, &sleep}, true);
     } else if (face_y >= 0 && m.radar_face) {  // the radar's blips, still, on the clock
       draw_radar(panel, cx + dx - face.size / 2, face_y + dy, face.size, m);
-    } else if (face_y >= 0) {
+    } else
+#endif
+    if (face_y >= 0) {
       draw_face(panel, cx + dx - face.size / 2, face_y + dy, face, m.face, kText);
     }
     panel.text(cx + dx - Canvas::text_width(m.clock_time, k) / 2, time_y + dy, m.clock_time, k, kText);

@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "hg/console_args.hpp"
+#include "hg/font.hpp"
 #include "hg/wifi_networks.hpp"
 
 namespace hg {
@@ -34,7 +35,7 @@ bool App::menu_offered(Menu item) const {
     case Menu::WakeTalk: return profile_.talk_key && hal_.mic != nullptr && hal_.display != nullptr;
     case Menu::FaceDownSleep: return can_sleep_face_down();
     case Menu::Clock: return hal_.display != nullptr;
-    case Menu::Face: return hal_.display != nullptr;
+    case Menu::Face: return HG_JOE_EDITION && hal_.display != nullptr;
     case Menu::ReadyChime: return hal_.speaker != nullptr;
     case Menu::PowerOff: return hal_.power && hal_.power->can_power_off();
     case Menu::WifiSetup: return static_cast<bool>(on_wifi_setup);

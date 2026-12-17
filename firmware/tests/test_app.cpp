@@ -2558,6 +2558,7 @@ TEST("backlight: with a fade time, turning the screen off ramps down instead of 
   CHECK_EQ(r.fake.brightness, 0);
 }
 
+#if HG_JOE_EDITION
 TEST("face: the Face item in settings cycles cat, radar and Hermes") {
   Rig r;
   r.bring_online(true);
@@ -2575,6 +2576,8 @@ TEST("face: the Face item in settings cycles cat, radar and Hermes") {
   r.app.close_settings();
 }
 
+#endif
+
 TEST("ready chime: the settings toggle turns it off and on, and is saved") {
   Rig r;
   r.bring_online(true);
@@ -2590,6 +2593,7 @@ TEST("ready chime: the settings toggle turns it off and on, and is saved") {
   r.app.close_settings();
 }
 
+#if HG_JOE_EDITION
 TEST("face: the profile's default face applies until set face picks another") {
   hg::DeviceProfile p = Rig::profile("ws://hermes.local:8765/gadget");
   p.default_face = "cat";
@@ -2609,6 +2613,25 @@ TEST("face: set face takes cat, radar or hermes only") {
   CHECK_EQ(r.app.console("set face hermes"), std::string("@ok face"));
   CHECK_EQ(r.app.console("set face c"), std::string("@error face must be cat, radar or hermes"));
 }
+#else
+// Built without the Joe edition (hg_plain_tests): Hermes's face only, whatever the profile asks for.
+TEST("face: without the Joe edition, only the hermes face, and no Face item in settings") {
+  hg::DeviceProfile p = Rig::profile("ws://hermes.local:8765/gadget");
+  p.default_face = "cat";
+  Rig r(p);
+  r.bring_online(true);
+  CHECK(!r.app.model().cat_face && !r.app.model().radar_face);
+  CHECK_EQ(r.app.console("set face hermes"), std::string("@ok face"));
+  CHECK_EQ(r.app.console("set face cat"), std::string("@error this build has only the hermes face (the others are the Joe edition's)"));
+  CHECK_EQ(r.app.console("set face c"), std::string("@error this build has only the hermes face (the others are the Joe edition's)"));
+  CHECK(r.app.open_settings());
+  for (int i = 0; i < 40; ++i) {
+    CHECK(r.app.model().detail != "Face");
+    r.app.on_button(hg::Button::Down, true);
+  }
+  r.app.close_settings();
+}
+#endif
 
 TEST("face down: set face_down_sleep takes on or off only, and the choice survives a restart") {
   Rig r(Rig::motion_profile());

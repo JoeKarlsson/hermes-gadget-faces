@@ -142,6 +142,13 @@ menu "Hermes Gadget"
             bool "Custom pins (configure below)"
     endchoice
 
+    config HG_JOE_EDITION
+        bool "Joe edition: pixel cat and radar faces, anti-aliased text (JOE-EDITION.md)"
+        default y if HG_BOARD_AMOLED_175C
+        help
+            The `face` setting and its art: about 140 KB of sprites and font
+            data, which the boards with full 1.94 MB app slots have no room for.
+
     menu "Custom board pins"
         depends on HG_BOARD_CUSTOM
 
