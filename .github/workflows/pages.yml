@@ -1,7 +1,8 @@
 name: Installer site
 
 # Builds the browser installer with the latest release's firmware and publishes it with GitHub
-# Pages: on every release, and when the site itself changes.
+# Pages: on every release, and when the site itself changes. Only upstream's repository deploys:
+# forks build and test the site but serve no installer of their own.
 on:
   release:
     types: [published]
@@ -56,6 +57,7 @@ jobs:
   deploy:
     name: Deploy
     needs: build
+    if: github.repository == 'Adolanium/hermes-gadget-sdk'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
