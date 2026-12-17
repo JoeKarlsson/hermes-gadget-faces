@@ -482,7 +482,9 @@ extern "C" void app_main(void) {
   profile.backlight_fade_ms = 300;  // Joe edition: dim, sleep and wake fade instead of snapping
   profile.frame_log_ms = CONFIG_HG_FRAME_LOG_S * 1000u;
   profile.default_name = CONFIG_HG_DEFAULT_NAME;
+#if CONFIG_HG_JOE_EDITION
   profile.default_face = "cat";  // Joe edition: the pixel cat unless `set face` says otherwise
+#endif
 #if CONFIG_SPIRAM
   profile.faces = esp_psram_is_initialized();
   // From PSRAM only, after the framebuffer: without room there, one-colour faces.

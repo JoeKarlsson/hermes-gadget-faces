@@ -745,12 +745,16 @@ def test_owner_check_is_default_scoped_and_ignores_other_profiles(routing_rig):
     assert adapter._owner_trusts(DEVICE) is False
 
 
-def test_an_unknown_profile_falls_back_to_the_launch_home(routing_rig):
-    # Why the plugin refuses unknown profiles itself: Hermes only warns.
-    from gateway.session_identity import resolve_identity
+def test_an_unknown_profile_is_refused_or_falls_back_to_the_launch_home(routing_rig):
+    # Why the plugin refuses unknown profiles itself: older Hermes only warns and answers from the launch
+    # home; Hermes since NousResearch/hermes-agent#154610 refuses the route too.
+    from gateway.session_identity import IdentityUnresolved, resolve_identity
 
     runner, adapter, home = routing_rig
-    identity = resolve_identity(adapter._source(_session("nosuch")), runner=runner, adapter=adapter)
+    try:
+        identity = resolve_identity(adapter._source(_session("nosuch")), runner=runner, adapter=adapter)
+    except IdentityUnresolved:
+        return
     assert identity.runtime_home == home
 
 
@@ -841,6 +845,13 @@ def live_rig(hermes_home, loop_thread, tmp_path, monkeypatch):
     loop_thread.run(adapter.disconnect())
 
 
+async def _dispatched(adapter):
+    """Hermes hands each message to the handler in a background task; wait until those ran."""
+    import asyncio
+
+    await asyncio.gather(*adapter._session_tasks.values())
+
+
 def _admitted(rig, wait_s=1.5):
     """Events Hermes would run, after giving dispatch a moment to deliver them."""
     import time as _time
@@ -914,6 +925,7 @@ def test_switching_writes_nothing_into_the_target_profile_which_pairs_on_its_own
         assert not rig.runner.pairing_stores["ops"].is_approved("gadget", rig.device)
         assert rig.adapter._store.owner_bound(rig.device)
         rig.run(rig.adapter.on_text(session, "m1", "hi"))
+        rig.run(_dispatched(rig.adapter))
         assert [(e.text, e.source.profile) for e in rig.events if e.text == "hi"] == [("hi", "ops")]
         assert _admitted(rig) == []
         rig.approve("ops")

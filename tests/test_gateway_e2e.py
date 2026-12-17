@@ -29,6 +29,18 @@ from hermes_fixtures import _select_next_profile
 AGENT_DIR = Path(os.environ.get("HERMES_AGENT_DIR", REPO.parent / "hermes-agent"))
 VENV_PY = AGENT_DIR / ".venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
 
+
+
+def _hermes_admits_without_native_route_hook() -> bool:
+    """Hermes with session-authority admission but without the validate_native_profile_route hook
+    (NousResearch/hermes-agent#147690, open as of 2026-12-16) refuses every device-selected profile
+    with profile_mismatch, so no plugin change can make a switched profile answer there."""
+    gateway = AGENT_DIR / "gateway"
+    if not (gateway / "session_ingress_context.py").exists():
+        return False
+    return not any("validate_native_profile_route" in p.read_text(errors="ignore") for p in gateway.rglob("*.py"))
+
+
 pytestmark = [
     requires_sim,
     pytest.mark.skipif(os.environ.get("HERMES_GADGET_E2E") != "1", reason="set HERMES_GADGET_E2E=1 to run"),
@@ -241,6 +253,12 @@ def two_profile_gateway(tmp_path, request):
             proc.kill()
 
 
+@pytest.mark.xfail(
+    _hermes_admits_without_native_route_hook(),
+    reason="Hermes lacks validate_native_profile_route (NousResearch/hermes-agent#147690): profile_mismatch",
+    raises=AssertionError,
+    strict=True,
+)
 def test_a_device_switches_to_a_second_profile_and_that_profile_answers(two_profile_gateway, make_sim):
     from hermes_gadget_plugin.face import ProfileFace
 

@@ -7,10 +7,8 @@ set(HG_CORE_SOURCES
     src/app_phone.cpp
     src/app_timer.cpp
     src/canvas.cpp
-    src/cat_sprites.cpp
     src/crypto.cpp
     src/font5x7.cpp
-    src/font_aa.cpp
     src/font_cjk.cpp
     src/font_cjk_data.cpp
     src/i18n.cpp
@@ -36,10 +34,23 @@ set(HG_CORE_SOURCES
 # includes hg/font.hpp must see the same value, so it travels with the core as a PUBLIC definition.
 option(HG_CJK_FONT "Build in the 12x12 CJK font and its taller text lines" OFF)
 
+# The Joe edition's faces (JOE-EDITION.md): about 140 KB of cat sprites and anti-aliased font
+# data, too much for the boards whose image already nears its 1.94 MB app slot. The firmware
+# takes it from Kconfig (HG_JOE_EDITION, on for the 1.75C); the host build has it on, so the
+# tests cover it, and also builds a core without it (firmware/CMakeLists.txt).
+set(HG_JOE_EDITION_SOURCES src/cat_sprites.cpp src/font_aa.cpp)
+
 if(ESP_PLATFORM)
-  idf_component_register(SRCS ${HG_CORE_SOURCES} INCLUDE_DIRS include third_party/qrcode)
+  set(hg_joe_sources)
+  if(CONFIG_HG_JOE_EDITION)
+    set(hg_joe_sources ${HG_JOE_EDITION_SOURCES})
+  endif()
+  idf_component_register(SRCS ${HG_CORE_SOURCES} ${hg_joe_sources} INCLUDE_DIRS include third_party/qrcode)
   if(HG_CJK_FONT)
     target_compile_definitions(${COMPONENT_LIB} PUBLIC HG_CJK_FONT=1)
+  endif()
+  if(CONFIG_HG_JOE_EDITION)
+    target_compile_definitions(${COMPONENT_LIB} PUBLIC HG_JOE_EDITION=1)
   endif()
   return()
 endif()
@@ -47,10 +58,17 @@ endif()
 # hg_core follows HG_CJK_FONT. The host tests also build hg_core_cjk, with the font always in,
 # so the CJK code is tested on every build (firmware/CMakeLists.txt).
 list(TRANSFORM HG_CORE_SOURCES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+list(TRANSFORM HG_JOE_EDITION_SOURCES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
 set(HG_CORE_SOURCES "${HG_CORE_SOURCES}" CACHE INTERNAL "")
+set(HG_JOE_EDITION_SOURCES "${HG_JOE_EDITION_SOURCES}" CACHE INTERNAL "")
 set(HG_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}" CACHE INTERNAL "")
-function(hg_core_library name cjk)
-  add_library(${name} STATIC ${HG_CORE_SOURCES})
+function(hg_core_library name cjk joe)
+  if(joe)
+    add_library(${name} STATIC ${HG_CORE_SOURCES} ${HG_JOE_EDITION_SOURCES})
+    target_compile_definitions(${name} PUBLIC HG_JOE_EDITION=1)
+  else()
+    add_library(${name} STATIC ${HG_CORE_SOURCES})
+  endif()
   target_include_directories(${name} PUBLIC ${HG_CORE_DIR}/include)
   if(cjk)
     target_compile_definitions(${name} PUBLIC HG_CJK_FONT=1)
@@ -64,4 +82,4 @@ function(hg_core_library name cjk)
     target_compile_options(${name} PRIVATE -Wall -Wextra -fno-exceptions -fno-rtti)
   endif()
 endfunction()
-hg_core_library(hg_core ${HG_CJK_FONT})
+hg_core_library(hg_core ${HG_CJK_FONT} ON)
