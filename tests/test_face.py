@@ -18,8 +18,8 @@ import pytest
 
 pytest.importorskip("PIL", reason="the face command needs Pillow (the images extra)")
 
-from hermes_gadget import cli, face  # noqa: E402  (after the Pillow guard)
-from hermes_gadget_plugin import face as profile_faces  # noqa: E402
+from hermes_gadget import cli, face
+from hermes_gadget_plugin import face as profile_faces
 
 REPO = Path(__file__).resolve().parents[1]
 SHIPPED = REPO / "firmware" / "core" / "src" / "mascot_data.cpp"

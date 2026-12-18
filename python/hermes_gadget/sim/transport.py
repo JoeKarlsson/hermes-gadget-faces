@@ -68,8 +68,8 @@ class WsTransport:
             return
         try:
             asyncio.run_coroutine_threadsafe(self._drain(), self._loop).result(5)
-        except Exception:
-            pass
+        except Exception as exc:  # stop the loop below even when the close handshake fails
+            log.debug("transport drain failed: %s", exc)
         self._loop.call_soon_threadsafe(self._loop.stop)
         self._thread.join(timeout=2)
 
@@ -78,8 +78,8 @@ class WsTransport:
         if ws is not None:
             try:
                 await asyncio.wait_for(ws.close(), 2)
-            except Exception:
-                pass
+            except Exception as exc:  # the peer may be gone; the tasks below are cancelled either way
+                log.debug("websocket close failed: %s", exc)
         current = asyncio.current_task()
         tasks = [t for t in asyncio.all_tasks() if t is not current]
         for t in tasks:

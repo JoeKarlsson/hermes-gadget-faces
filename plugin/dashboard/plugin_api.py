@@ -48,9 +48,9 @@ def _plugin_package():
 
 
 _plugin_package()
-from hermes_gadget_dashboard_plugin import status as live_status  # noqa: E402
-from hermes_gadget_dashboard_plugin.desk import Desk  # noqa: E402
-from hermes_gadget_dashboard_plugin.store import DeviceStore  # noqa: E402
+from hermes_gadget_dashboard_plugin import status as live_status  # noqa: E402  # after _plugin_package() registers the package
+from hermes_gadget_dashboard_plugin.desk import Desk  # noqa: E402  # after _plugin_package() registers the package
+from hermes_gadget_dashboard_plugin.store import DeviceStore  # noqa: E402  # after _plugin_package() registers the package
 
 _STATES = ("ready", "listening", "thinking", "speaking")
 

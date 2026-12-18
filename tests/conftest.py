@@ -29,9 +29,9 @@ def _ensure_plugin_package() -> None:
     if "hermes_gadget_plugin" in sys.modules:
         return
     try:
-        import hermes_gadget_plugin  # noqa: F401
+        import hermes_gadget_plugin  # noqa: F401  # imported only to check it is importable
         return
-    except ImportError:
+    except ImportError:  # not pip-installed: load it from plugin/ below
         pass
     plugin_dir = REPO / "plugin"
     spec = importlib.util.spec_from_file_location(
@@ -52,7 +52,7 @@ def _hermes_available() -> bool:
     if str(agent_dir) not in sys.path:
         sys.path.append(str(agent_dir))
     try:
-        import gateway.platforms.base  # noqa: F401
+        import gateway.platforms.base  # noqa: F401  # imported only to check it is importable
     except Exception:
         return False
     return True

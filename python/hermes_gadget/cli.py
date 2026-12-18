@@ -132,7 +132,7 @@ def cmd_devserver(args) -> int:
     try:
         asyncio.run(devserver.serve(args.host, args.port, args.path, state, require_pairing=args.pairing,
                                     loopback=not args.no_loopback, token=args.token, language=args.language))
-    except KeyboardInterrupt:
+    except KeyboardInterrupt:  # Ctrl-C is the normal way to stop the dev server
         pass
     return 0
 
@@ -344,7 +344,7 @@ def cmd_console(args) -> int:
     try:
         for line in sys.stdin:
             ser.write(line.rstrip("\r\n").encode() + b"\n")
-    except KeyboardInterrupt:
+    except KeyboardInterrupt:  # Ctrl-C is the normal way to leave the console
         pass
     finally:
         ser.close()

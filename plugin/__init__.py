@@ -18,7 +18,7 @@ PLATFORM_HINT = (
 
 def check_requirements() -> bool:
     try:
-        import websockets.asyncio.server  # noqa: F401
+        import websockets.asyncio.server  # noqa: F401  # imported only to check it is installed
     except ImportError:
         return False
     return True

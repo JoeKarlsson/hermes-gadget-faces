@@ -224,8 +224,8 @@ class Speaker:
             try:
                 self._stream.stop()
                 self._stream.close()
-            except Exception:
-                pass
+            except Exception as exc:  # the audio device may have vanished; drop the stream regardless
+                log.debug("audio stream close failed: %s", exc)
             self._stream = None
 
     def _save(self) -> None:

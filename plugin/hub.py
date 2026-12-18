@@ -212,8 +212,8 @@ class AudioOut:
             self._task.cancel()
         try:
             await self._session.send_json(protocol.message("audio.abort", stream=self.stream))
-        except Exception:
-            pass
+        except Exception as exc:  # the device may already be gone; the abort completes either way
+            log.debug("audio.abort not sent: %s", exc)
         self.done.set()
 
     async def _pump(self) -> None:
@@ -245,7 +245,7 @@ class AudioOut:
                 seq += 1
                 self.sent_seconds += len(frame) / 2 / self.rate  # paced by audio time, not bytes
             await self._session.send_json(protocol.message("audio.end", stream=self.stream))
-        except asyncio.CancelledError:
+        except asyncio.CancelledError:  # abort() cancelled this pump; nothing left to send
             pass
         except Exception as exc:  # connection dropped mid-stream
             log.debug("audio pump stopped: %s", exc)
@@ -537,8 +537,9 @@ class DeviceSession:
     async def _send_face(self, state: tuple, face: ProfileFace | None | object) -> None:
         """Send the face for ``state``, or the mascot, unless the device holds it already."""
         # Switched, (un)paired or replaced since: whatever changed started its own update.
-        stale = lambda: (self.face_state() != state or not self.current()  # noqa: E731
-                         or isinstance(face, ProfileFace) and not face.valid())
+        def stale():
+            return (self.face_state() != state or not self.current()
+                    or isinstance(face, ProfileFace) and not face.valid())
         if stale():
             return
         if face is _LOOK_UP:
@@ -761,8 +762,8 @@ class DeviceSession:
     async def close(self, reason: str = "") -> None:
         try:
             await self._ws.close(1000, reason[:100])
-        except Exception:
-            pass
+        except Exception as exc:  # the socket may already be closed by the device
+            log.debug("close of %s failed: %s", self.device_id, exc)
 
     def spawn(self, coro) -> asyncio.Task:
         """Run work for this device; :meth:`DeviceHub.stop` cancels whatever is still running."""
@@ -1032,7 +1033,7 @@ class DeviceHub:
                 log.warning("device %s: the face lookup took over %.1f s", session.device_id, FACE_LOOKUP_S)
             if not session.current():
                 return
-            if session.face_state() != looked_up:  # unpaired meanwhile, say: that face is not for now
+            if session.face_state() != looked_up:  # unpaired meanwhile, so the face looked up no longer applies
                 face = _LOOK_UP
             # Built after the awaits, so it says what holds now (pairing can change meanwhile).
             welcome = dict(session=session.session_id, paired=session.paired, heartbeat_s=self.heartbeat_s,

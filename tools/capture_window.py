@@ -33,9 +33,9 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "python"))
 sys.path.insert(0, str(REPO / "tools"))
 
-from hermes_gadget import devserver  # noqa: E402
-from hermes_gadget.sim import Simulator  # noqa: E402
-from hermes_gadget.sim.window import SimulatorWindow  # noqa: E402
+from hermes_gadget import devserver  # noqa: E402  # after the sys.path inserts above
+from hermes_gadget.sim import Simulator  # noqa: E402  # after the sys.path inserts above
+from hermes_gadget.sim.window import SimulatorWindow  # noqa: E402  # after the sys.path inserts above
 
 FPS = 15
 QUESTION = "What's the weather in Lisbon tomorrow?"
@@ -193,7 +193,7 @@ def main() -> None:
     FPS = args.fps
     try:  # grab real pixels, not scaled window coordinates
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
-    except Exception:
+    except (AttributeError, OSError):  # not Windows, or a Windows without shcore: coordinates are already pixels
         pass
 
     state = Path(tempfile.mkdtemp())

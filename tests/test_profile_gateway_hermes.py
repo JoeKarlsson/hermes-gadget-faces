@@ -1294,7 +1294,7 @@ def test_a_refusal_sent_before_a_welcome_is_sent_again_after_it(live_rig, hermes
         await_watch.cancel()
         try:
             await await_watch
-        except asyncio.CancelledError:
+        except asyncio.CancelledError:  # we cancelled it just above
             pass
 
     live_rig.run(stop_watch())

@@ -425,7 +425,8 @@ def for_profile(home: Path, convert: bool = True, colour_px: int = 0, frames: bo
     source = avatar.read_bytes()
     if not colour_px:
         return ProfileFace(digest(AVATAR_DRAWING + source), lambda: from_picture(io.BytesIO(source)))
-    still = lambda: colour_from_picture(io.BytesIO(source), colour_px)  # noqa: E731
+    def still():
+        return colour_from_picture(io.BytesIO(source), colour_px)
     size = colour_px.to_bytes(2, "little")
     plain = ProfileFace(digest(COLOUR_AVATAR + size + source), still)
     found = {}
@@ -444,5 +445,6 @@ def for_profile(home: Path, convert: bool = True, colour_px: int = 0, frames: bo
     named = len(source).to_bytes(4, "little") + source + b"".join(
         b"\1" + len(found[frame][1]).to_bytes(4, "little") + found[frame][1] if frame in found else b"\0"
         for frame in ("blink", "talk"))
-    framed = lambda: moving(still(), avatar.name, found, crops(io.BytesIO(source)))  # noqa: E731
+    def framed():
+        return moving(still(), avatar.name, found, crops(io.BytesIO(source)))
     return ProfileFace(digest(COLOUR_FRAMES + size + named), framed)

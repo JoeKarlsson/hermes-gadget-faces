@@ -240,7 +240,7 @@ async function install() {
     log(`Install failed: ${error?.message ?? error}`);
     show("install-progress", false);
     setNotice("install-error", friendly(error));
-    await session?.transport.disconnect().catch(() => {});
+    await session?.transport.disconnect().catch(() => {}); // the install error above is what the user needs; the port may be gone
   } finally {
     state.writing = false;
     state.installing = false;
@@ -420,8 +420,8 @@ async function disconnect() {
   const { console: session, port } = state;
   state.console = null;
   state.port = null;
-  await session?.close().catch(() => {});
-  await port?.close().catch(() => {});
+  await session?.close().catch(() => {}); // the board may already be unplugged
+  await port?.close().catch(() => {}); // port already closed or unplugged
 }
 
 $("pair-edit").addEventListener("click", async () => {

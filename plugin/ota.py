@@ -175,7 +175,7 @@ async def send_update(session, image: FirmwareImage, key: bytes, *, progress: Op
 async def _abort(session) -> None:
     try:
         await session.send_json(protocol.message("ota.abort"))
-    except Exception:
+    except Exception:  # best-effort: the update already failed and the caller raises that error
         pass
 
 

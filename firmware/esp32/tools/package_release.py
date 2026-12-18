@@ -37,7 +37,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_size import TYPE_APP, partitions  # noqa: E402
+from check_size import TYPE_APP, partitions
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 PROJECT_NAME = "hermes_gadget"      # esp_app_desc_t.project_name of every Hermes Gadget image

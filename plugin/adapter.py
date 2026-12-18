@@ -752,7 +752,7 @@ class GadgetAdapter(BasePlatformAdapter, HubDelegate):
             try:
                 await asyncio.wait_for(self._dashboard_wake.wait(), DASHBOARD_POLL_S)
                 await asyncio.sleep(DASHBOARD_SETTLE_S)
-            except asyncio.TimeoutError:
+            except asyncio.TimeoutError:  # no wake within the poll interval: refresh anyway
                 pass
             self._dashboard_wake.clear()
             try:

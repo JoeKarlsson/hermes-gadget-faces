@@ -333,7 +333,7 @@ function Controls({ d, rest }) {
   useEffect(() => {
     // A device seen offline first has no actions; when it reconnects, select one it has.
     setAction(cur => (d.actions?.includes(cur) ? cur : d.actions?.[0] ?? ''))
-  }, [d.id, actionsKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [d.id, actionsKey]) // eslint-disable-line react-hooks/exhaustive-deps -- actionsKey stands in for d.actions, a new array every render
   useEffect(() => {
     if (action === 'light.set') setArgs('{"color": "#7c5cff"}')
     else if (action === 'timer.start') setArgs('{"seconds": 60, "label": "Tea"}')

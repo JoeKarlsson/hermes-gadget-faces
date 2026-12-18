@@ -131,7 +131,7 @@ fi
 
 # Keep the newest releases plus whatever current and previous point at.
 current_target=$(readlink -f /opt/hermes-gadget/current)
-previous_target=$(readlink -f /opt/hermes-gadget/previous 2>/dev/null || true)
+previous_target=$(readlink -f /opt/hermes-gadget/previous 2>/dev/null || true)  # no previous release on a first install
 find "$releases" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p
 ' | sort -rn | cut -d' ' -f2- |
     tail -n +$((keep_releases + 1)) | while read -r path; do

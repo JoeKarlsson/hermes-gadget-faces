@@ -19,7 +19,7 @@ mkdir /test-bin
 cat > /test-bin/systemctl <<'SCRIPT'
 #!/bin/sh
 echo "$*" >> /systemctl.log
-stop() { if [ -f /service.pid ]; then kill "$(cat /service.pid)" 2>/dev/null || true; rm -f /service.pid; sleep 1; fi; }
+stop() { if [ -f /service.pid ]; then kill "$(cat /service.pid)" 2>/dev/null || true; rm -f /service.pid; sleep 1; fi; }  # the fake service may have exited already
 start() {
     [ -f /service.pid ] && return 0
     # Real systemd starts the service from PID 1. Here it is a child of whoever called

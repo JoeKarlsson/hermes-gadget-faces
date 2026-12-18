@@ -18,7 +18,7 @@ def _ui():
         from hermes_cli.setup import print_header, print_info, print_success, print_warning, prompt
 
         return print_header, print_info, print_success, print_warning, prompt
-    except ImportError:
+    except ImportError:  # Hermes moved its setup helpers: fall back to plain prompts below
         pass
 
     def prompt(question: str, default: str | None = None, password: bool = False) -> str:

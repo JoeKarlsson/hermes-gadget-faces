@@ -135,5 +135,5 @@ class Desk:
             try:
                 if now - old.stat().st_mtime > RESULT_KEEP_S:
                     old.unlink(missing_ok=True)
-            except OSError:
+            except OSError:  # pruning is best-effort; the outcome above is already written
                 pass

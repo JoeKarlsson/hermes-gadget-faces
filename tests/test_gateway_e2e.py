@@ -265,9 +265,12 @@ def test_a_device_switches_to_a_second_profile_and_that_profile_answers(two_prof
     gateway = two_profile_gateway
     sim = make_sim(gateway["url"], name="E2E Gadget")
     digest = {p: ProfileFace.of(_face(p)).hash for p in ("default", "ops")}
-    faces = lambda: [m for m in sim.received if m["type"] == "face"]  # noqa: E731
-    chats = lambda: [r for r in gateway["api"] if r["path"].endswith("/chat/completions")]  # noqa: E731
-    spoken = lambda: [r for r in gateway["api"] if r["path"].endswith("/audio/speech")]  # noqa: E731
+    def faces():
+        return [m for m in sim.received if m["type"] == "face"]
+    def chats():
+        return [r for r in gateway["api"] if r["path"].endswith("/chat/completions")]
+    def spoken():
+        return [r for r in gateway["api"] if r["path"].endswith("/audio/speech")]
 
     def says(text):
         """Type text and return the reply's text."""

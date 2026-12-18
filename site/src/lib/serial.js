@@ -11,7 +11,7 @@ function sameDevice(a, b) {
 /** Open `port` for the console, with the reset and boot-mode lines released. */
 export async function openConsole(port) {
   await port.open({ baudRate: CONSOLE_BAUD });
-  await port.setSignals({ dataTerminalReady: false, requestToSend: false }).catch(() => {});
+  await port.setSignals({ dataTerminalReady: false, requestToSend: false }).catch(() => {}); // some USB serial bridges have no control lines
   return port;
 }
 

@@ -18,5 +18,5 @@ def _check_size(target, source, env):
                             "--partitions", env.subst(_partitions)])
 
 
-env.Depends(_firmware, _partitions)  # noqa: F821
-env.AddPostAction(_firmware, _check_size)  # noqa: F821
+env.Depends(_firmware, _partitions)  # noqa: F821  # PlatformIO's SCons injects env via Import
+env.AddPostAction(_firmware, _check_size)  # noqa: F821  # PlatformIO's SCons injects env via Import

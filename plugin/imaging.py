@@ -20,7 +20,7 @@ class DeviceImage:
 
 def pillow_available() -> bool:
     try:
-        import PIL.Image  # noqa: F401
+        import PIL.Image  # noqa: F401  # imported only to check Pillow is installed
     except ImportError:
         return False
     return True

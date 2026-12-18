@@ -55,7 +55,7 @@ class Mqtt:
         if not message.retain and len(message.payload) <= 128:
             try:
                 value = temperature(message.payload.decode("ascii"))
-            except UnicodeError:
+            except UnicodeError:  # a non-ASCII payload is no temperature: record it as no reading
                 pass
         with self.lock:
             self.sample = (value, time.monotonic())

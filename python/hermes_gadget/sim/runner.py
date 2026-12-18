@@ -208,7 +208,7 @@ class Simulator:
             del self.sent[:-200]
             if sent and self.on_message and isinstance(message, dict):
                 self.on_message("sent", message)
-        except ValueError:
+        except ValueError:  # not JSON: sent as is, just not recorded
             pass
         return sent
 
@@ -370,7 +370,7 @@ class Simulator:
                     del self.received[:-200]
                     if self.on_message and isinstance(message, dict):
                         self.on_message("received", message)
-                except ValueError:
+                except ValueError:  # not JSON: the device still gets it below, just not recorded
                     pass
                 self.device.transport_text(ev.data)
             elif ev.kind == "binary":

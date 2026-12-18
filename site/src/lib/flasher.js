@@ -16,7 +16,7 @@ export async function connect(port, log) {
     const chip = { name: loader.chip.CHIP_NAME, flashSize, features, psram: embeddedPsram(features) };
     return { loader, transport, chip };
   } catch (error) {
-    await transport.disconnect().catch(() => {});
+    await transport.disconnect().catch(() => {}); // the connect error rethrown below is the one to report
     throw error;
   }
 }

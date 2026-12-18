@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from package_release import BOOTLOADER_OFFSET, IDF_BOARDS, PROJECT_DIR, PackageError, build_notices  # noqa: E402
+from package_release import BOOTLOADER_OFFSET, IDF_BOARDS, PROJECT_DIR, PackageError, build_notices
 
 # flasher_args.json's entry for each file package_release.py reads from .pio/build/<board>/
 FLASHER_ENTRIES = {"bootloader": "bootloader.bin", "partition-table": "partitions.bin",

@@ -114,7 +114,7 @@ export class DeviceConsole {
    * With `capture`, every line the board prints until the reply comes back too. */
   _exchange(line, timeoutMs, accept, capture = false) {
     const run = this._busy.then(() => this._send(line, timeoutMs, accept, capture));
-    this._busy = run.catch(() => {});
+    this._busy = run.catch(() => {}); // the caller gets the error from `run`; the queue must survive it
     return run;
   }
 
@@ -176,7 +176,7 @@ export class DeviceConsole {
 
   async close() {
     this._closed = true;
-    await this._reader.cancel().catch(() => {});
+    await this._reader.cancel().catch(() => {}); // stream already closed by an unplug
     await this._pump;
     this._reader.releaseLock();
     this._writer.releaseLock();

@@ -93,5 +93,5 @@ class Encoder:
     def __del__(self):
         try:
             self.close()
-        except Exception:
+        except Exception:  # __del__ can run during interpreter shutdown, when the library is already unloaded
             pass

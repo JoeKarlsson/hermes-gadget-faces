@@ -721,7 +721,8 @@ def test_a_profile_face_is_sent_once_and_the_mascot_comes_back_on_a_switch(loop_
 
     hub = DeviceHub(DeviceStore(tmp_path / "server"), _ProfileFaces(), host="127.0.0.1", port=0, heartbeat_s=5)
     loop_thread.run(hub.start())
-    faces = lambda: [m for m in sim.received if m.get("type") == "face"]  # noqa: E731
+    def faces():
+        return [m for m in sim.received if m.get("type") == "face"]
     try:
         sim = make_sim(f"ws://127.0.0.1:{hub.bound_port}/gadget")
         assert sim.wait_screen("ready", timeout=10)
@@ -784,7 +785,8 @@ def test_a_colour_board_shows_the_avatar_in_colour_and_keeps_it_through_a_reconn
     delegate = _ColourFaces(picture.getvalue())
     hub = DeviceHub(DeviceStore(tmp_path / "server"), delegate, host="127.0.0.1", port=0, heartbeat_s=5)
     loop_thread.run(hub.start())
-    starts = lambda: [m for m in sim.received if m.get("type") == "face.start"]  # noqa: E731
+    def starts():
+        return [m for m in sim.received if m.get("type") == "face.start"]
     try:
         sim = make_sim(f"ws://127.0.0.1:{hub.bound_port}/gadget")
         assert sim.wait_screen("ready", timeout=10)
@@ -839,7 +841,8 @@ def test_a_device_on_a_route_added_while_it_was_away_takes_the_routes_face(loop_
     hub = DeviceHub(DeviceStore(tmp_path / "server"), delegate, host="127.0.0.1", port=0, heartbeat_s=5)
     loop_thread.run(hub.start())
     url = f"ws://127.0.0.1:{hub.bound_port}/gadget"
-    last_face = lambda sim: ([m for m in sim.received if m.get("type") == "face"] or [{}])[-1]  # noqa: E731
+    def last_face(sim):
+        return ([m for m in sim.received if m.get("type") == "face"] or [{}])[-1]
     try:
         sim = make_sim(url)
         assert sim.wait_screen("ready", timeout=10)
@@ -878,7 +881,8 @@ def test_a_new_route_shows_the_mascot_while_its_face_is_made(loop_thread, tmp_pa
     delegate = _RoutedLater()
     hub = DeviceHub(DeviceStore(tmp_path / "server"), delegate, host="127.0.0.1", port=0, heartbeat_s=5)
     loop_thread.run(hub.start())
-    last_face = lambda: ([m for m in sim.received if m.get("type") == "face"] or [{}])[-1]  # noqa: E731
+    def last_face():
+        return ([m for m in sim.received if m.get("type") == "face"] or [{}])[-1]
     ops, work = _digest(delegate.faces["ops"]), _digest(delegate.faces["work"])
     try:
         sim = make_sim(f"ws://127.0.0.1:{hub.bound_port}/gadget")
@@ -1028,7 +1032,8 @@ def test_a_restarted_gateway_keeps_an_unchanged_face_without_sending_it(loop_thr
 
     hub = start_hub()
     port = hub.bound_port
-    faces = lambda: [m for m in sim.received if m.get("type") == "face"]  # noqa: E731
+    def faces():
+        return [m for m in sim.received if m.get("type") == "face"]
     try:
         sim = make_sim(f"ws://127.0.0.1:{port}/gadget")
         assert sim.wait_screen("ready", timeout=10)
@@ -1254,7 +1259,8 @@ def _announce_default_again(loop_thread, tmp_path, make_sim, remove_face):
     face the device then holds. ``remove_face`` removes default's face file and avatar first."""
     delegate = _HeldLookup()
     hub = _hub(loop_thread, tmp_path, delegate)
-    faces = lambda: [m for m in sim.received if m.get("type") == "face"]  # noqa: E731
+    def faces():
+        return [m for m in sim.received if m.get("type") == "face"]
     try:
         sim = make_sim(f"ws://127.0.0.1:{hub.bound_port}/gadget")
         assert sim.wait_screen("ready", timeout=10)
@@ -1359,7 +1365,8 @@ def _rgb565(rgb) -> int:
 def test_profile_thumbnails_reach_the_grid_once_and_follow_changes(loop_thread, tmp_path, make_sim):
     delegate = _Thumbs()
     hub = _hub(loop_thread, tmp_path, delegate)
-    thumbs = lambda kind="face.thumb.start": [m for m in sim.received if m.get("type") == kind]  # noqa: E731
+    def thumbs(kind="face.thumb.start"):
+        return [m for m in sim.received if m.get("type") == kind]
     try:
         sim = make_sim(f"ws://127.0.0.1:{hub.bound_port}/gadget", board="sim-410x486")
         assert sim.wait_screen("ready", timeout=10)
@@ -1429,7 +1436,8 @@ class _BrokenThumbs(_Thumbs):
 def test_a_thumbnail_that_cannot_be_made_is_tried_once_per_hash(loop_thread, tmp_path, make_sim):
     delegate = _BrokenThumbs()
     hub = _hub(loop_thread, tmp_path, delegate)
-    thumbs = lambda: [m for m in sim.received if m.get("type") == "face.thumb.start"]  # noqa: E731
+    def thumbs():
+        return [m for m in sim.received if m.get("type") == "face.thumb.start"]
     try:
         sim = make_sim(f"ws://127.0.0.1:{hub.bound_port}/gadget", board="sim-410x486")
         assert sim.wait_screen("ready", timeout=10)
@@ -1457,7 +1465,8 @@ async def _call(fn):
 def test_a_profile_no_longer_offered_gets_no_thumbnail_until_the_next_welcome(loop_thread, tmp_path, make_sim):
     delegate = _Thumbs()
     hub = _hub(loop_thread, tmp_path, delegate)
-    thumbs = lambda: [m for m in sim.received if m.get("type") == "face.thumb.start"]  # noqa: E731
+    def thumbs():
+        return [m for m in sim.received if m.get("type") == "face.thumb.start"]
     try:
         sim = make_sim(f"ws://127.0.0.1:{hub.bound_port}/gadget", board="sim-410x486")
         assert sim.wait_screen("ready", timeout=10)

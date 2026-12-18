@@ -229,7 +229,8 @@ def test_each_profile_shows_its_own_face_file_and_profile_faces_false_turns_them
     (hermes_home / FACE_FILE).write_bytes(face["default"])
     (hermes_home / "profiles" / "ops" / FACE_FILE).write_bytes(face["ops"])
     digest = {p: ProfileFace.of(data).hash for p, data in face.items()}
-    faces = lambda: [m for m in sim.received if m["type"] == "face"]  # noqa: E731
+    def faces():
+        return [m for m in sim.received if m["type"] == "face"]
 
     def held():
         """The face the device holds, as the hello of a reconnect names it."""
@@ -269,7 +270,8 @@ def _face_sources(hermes_home, gadget, make_sim, monkeypatch, colour=True):
     px = [m for m in sim.sent if m["type"] == "hello"][-1]["caps"]["faces"]["px"] if colour else 0
     if not colour:
         gadget.adapter.hub.get(sim.status()["device_id"]).caps["faces"] = 1
-    faces = lambda: [m for m in sim.received if m["type"] in ("face", "face.start")]  # noqa: E731
+    def faces():
+        return [m for m in sim.received if m["type"] in ("face", "face.start")]
     sim.run_for(1)
     assert not [f for f in faces() if f.get("hash")]  # nothing yet: the mascot
 

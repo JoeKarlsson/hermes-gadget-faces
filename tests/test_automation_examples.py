@@ -206,7 +206,7 @@ def mqtt_peer():
                             self.request.sendall(b"\x40\x02" + mid)  # PUBACK
                     elif header >> 4 == 14:
                         return
-            except (EOFError, OSError):
+            except (EOFError, OSError):  # the client hung up, which ends this connection
                 pass
 
     server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
