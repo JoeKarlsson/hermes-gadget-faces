@@ -100,25 +100,27 @@ def gateway(tmp_path):
     log = open(tmp_path / "gateway.out", "w", encoding="utf-8")
     proc = subprocess.Popen([str(VENV_PY), "-m", "hermes_cli.main", "gateway", "run"], cwd=AGENT_DIR, env=env,
                             stdout=log, stderr=subprocess.STDOUT)
-    deadline = time.monotonic() + 120
-    url = f"ws://127.0.0.1:{gadget_port}/gadget"
-    while time.monotonic() < deadline:
-        with socket.socket() as s:
-            if s.connect_ex(("127.0.0.1", gadget_port)) == 0:
-                break
-        if proc.poll() is not None:
-            pytest.fail(f"gateway exited: {(tmp_path / 'gateway.out').read_text(errors='replace')[-3000:]}")
-        time.sleep(0.5)
-    else:
-        pytest.fail("gateway did not open the gadget port")
-    yield {"url": url, "home": home, "api": fake_openai.Handler.requests_log}
-    proc.terminate()
-    try:
-        proc.wait(timeout=30)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-    log.close()
-    api_server.shutdown()
+    try:  # a gateway that never opened its port is stopped too, not left running after the test
+        deadline = time.monotonic() + 120
+        url = f"ws://127.0.0.1:{gadget_port}/gadget"
+        while time.monotonic() < deadline:
+            with socket.socket() as s:
+                if s.connect_ex(("127.0.0.1", gadget_port)) == 0:
+                    break
+            if proc.poll() is not None:
+                pytest.fail(f"gateway exited: {(tmp_path / 'gateway.out').read_text(errors='replace')[-3000:]}")
+            time.sleep(0.5)
+        else:
+            pytest.fail("gateway did not open the gadget port")
+        yield {"url": url, "home": home, "api": fake_openai.Handler.requests_log}
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        log.close()
+        api_server.shutdown()
 
 
 def test_device_pairs_talks_and_is_driven_by_the_agent(gateway, make_sim):
