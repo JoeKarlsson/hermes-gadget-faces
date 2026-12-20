@@ -320,8 +320,10 @@ def test_confirm_text_keeps_the_header_and_detail():
     assert confirm_text("/model", "") == ("/model", "")
 
 
-def _confirming_gateway(gadget, command="new"):
-    """Stand in for GatewayRunner._request_slash_confirm: register, then offer the adapter buttons."""
+def _confirming_gateway(gadget, command="new", busy_ids=()):
+    """Stand in for GatewayRunner._request_slash_confirm: register, then offer the adapter buttons.
+    A /new whose message id ends with one of ``busy_ids`` lands while Hermes still runs a turn, and
+    Hermes resets at once without asking (GatewayBusySessionMixin._busy_new_command)."""
     from tools import slash_confirm
 
     answers = []
@@ -330,6 +332,8 @@ def _confirming_gateway(gadget, command="new"):
         gadget.events.append(event)
         if event.text != f"/{command}":
             return f"echo: {event.text}"
+        if event.message_id.endswith(tuple(busy_ids)):
+            return "Started a fresh session."
         session_key = f"agent:main:gadget:dm:{event.source.chat_id}"
         confirm_id = str(len(answers) + len(gadget.events))
 
@@ -355,6 +359,21 @@ def test_holding_cancel_confirms_its_own_new_session(gadget, make_sim):
                         timeout=5)
     assert answers == ["once"]
     assert sim.last_received("prompt") is None  # nothing to answer on the device
+
+
+def test_a_new_typed_after_a_held_cancel_still_asks(gadget, make_sim):
+    # Hermes reset at once on the hold's /new (a turn was still finishing), so no confirmation
+    # used up the hold. The /new typed a second later is the person's own and asks on the device
+    # (Hermes CI, 2026-12-20: it was answered "once" by the hold's leftover).
+    sim = _paired_sim(gadget, make_sim)
+    answers = _confirming_gateway(gadget, busy_ids=(":new",))
+    sim.console("new-session")
+    assert sim.wait_for(lambda: (sim.last_received("reply") or {}).get("text") == "Started a fresh session.",
+                        timeout=5)
+    sim.received.clear()
+    sim.type_text("/new")
+    assert sim.wait_screen("prompt", timeout=5), sim.received
+    assert answers == []
 
 
 def test_a_typed_new_session_is_confirmed_with_the_buttons(gadget, make_sim):

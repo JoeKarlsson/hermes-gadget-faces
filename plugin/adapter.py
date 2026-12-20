@@ -93,7 +93,9 @@ _PAIRING_CMD = re.compile(r"(hermes\s+(?:-p\s+\S+\s+)?pairing\s+approve\s+\S+\s+
 _ECHO_KEY = "gateway.voice.transcript_echo_short"
 _ECHO_SLOT = "\x00"
 _echo_patterns: Dict[str, Optional[re.Pattern]] = {}
-# Holding CANCEL already is a deliberate "start over", so the /new it sends confirms itself.
+# Holding CANCEL already is a deliberate "start over", so the /new it sends confirms itself. Hermes
+# resets without asking when that /new lands during a turn, so the hold can go unused: anything the
+# person types or says next voids it (on_text, on_utterance), or it would answer their own /new.
 AUTO_CONFIRM_NEW_S = 15.0
 PROMPT_PREFIX = "prompt:"  # message ids of device questions, so edits can withdraw them
 SLASH_CONFIRM_TTL_S = 300  # mirrors tools.slash_confirm.DEFAULT_TIMEOUT_SECONDS
@@ -1036,10 +1038,12 @@ class GadgetAdapter(BasePlatformAdapter, HubDelegate):
         await self.handle_message(event)
 
     async def on_text(self, session: DeviceSession, msg_id: str, text: str) -> None:
+        self._new_requested.pop(session.device_id, None)  # the person spoke up: a /new now is theirs to confirm
         await self._forward(session, self._event(session, msg_id, text, message_type=MessageType.TEXT))
 
     async def on_utterance(self, session: DeviceSession, msg_id: str, wav: bytes, seconds: float) -> None:
         """Cache a finished recording and hand it to Hermes as a voice message, noting its STT language."""
+        self._new_requested.pop(session.device_id, None)  # as on_text
         path = await cache_audio_from_bytes_async(wav, ".wav")
         if self._stt_language:
             runtime.note_clip(path, self._stt_language)
