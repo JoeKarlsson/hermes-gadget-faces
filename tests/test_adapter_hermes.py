@@ -238,6 +238,32 @@ def test_streaming_tts_seam_streams_pcm_to_the_device(gadget, make_sim):
         assert abs(w.getnframes() - 16000) <= 4
 
 
+def test_a_tool_list_built_before_the_hub_is_up_is_not_kept(gadget):
+    """Hermes builds its first tool list while the gateway's platforms are still connecting. Kept
+    after that, it left every chat started in the first seconds without the gadget tools."""
+    from hermes_gadget_plugin.tools import register_tools
+    from model_tools import get_tool_definitions
+    from tools.registry import registry
+
+    names = {"gadget_devices", "gadget_display", "gadget_action"}
+
+    def offered():
+        listed = get_tool_definitions(enabled_toolsets=["gadget"], quiet_mode=True, skip_tool_search_assembly=True)
+        return names & {tool["function"]["name"] for tool in listed}
+
+    gadget.run(gadget.adapter.disconnect())
+    register_tools(types.SimpleNamespace(register_tool=lambda **kw: registry.register(**kw)))
+    try:
+        assert offered() == set()  # the gateway's warm-up, before the hub listens
+        assert gadget.run(gadget.adapter.connect())
+        assert offered() == names
+        gadget.run(gadget.adapter.disconnect())
+        assert offered() == set()
+    finally:
+        for name in names:
+            registry.deregister(name)
+
+
 def test_agent_tools_drive_the_device(gadget, make_sim, monkeypatch):
     from gateway import session_context
     from hermes_gadget_plugin import tools

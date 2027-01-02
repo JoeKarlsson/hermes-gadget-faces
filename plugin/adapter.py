@@ -61,7 +61,7 @@ from gateway.platforms.base import (
 from gateway.platforms.event import MessageEvent, MessageType
 
 from . import audio as gaudio
-from . import compat, dashboard, imaging, ota, runtime, stt, textfmt
+from . import compat, dashboard, imaging, ota, runtime, stt, textfmt, tools
 from .desk import Desk
 from . import status as live_status
 from . import face as faces
@@ -309,6 +309,7 @@ class GadgetAdapter(BasePlatformAdapter, HubDelegate):
         self._loop = asyncio.get_running_loop()
         self._registry_key = getattr(self, "_owner_profile", None) or "default"
         runtime.register(self._registry_key, self)
+        tools.availability_changed()
         self._watch_task = asyncio.create_task(self._watch_pairing())
         self._update_task = asyncio.create_task(self._watch_updates())
         self._status_dir = plugin_data_dir(PLATFORM_NAME)
@@ -327,6 +328,7 @@ class GadgetAdapter(BasePlatformAdapter, HubDelegate):
 
     async def disconnect(self) -> None:
         runtime.unregister(self._registry_key, self)
+        tools.availability_changed()
         for unsubscribe in self._boards.values():
             unsubscribe()
         self._boards.clear()

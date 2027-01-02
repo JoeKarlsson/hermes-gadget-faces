@@ -32,6 +32,8 @@ IMPORTS: dict[str, tuple[str, ...]] = {
     "gateway.platforms.event": ("MessageEvent", "MessageType"),
     "gateway.session_context": ("get_session_env",),
     "plugins.plugin_storage": ("plugin_data_dir",),
+    "model_tools": ("_clear_tool_defs_cache",),
+    "tools.registry": ("invalidate_check_fn_cache", "no_cache_check_fn"),
     "tools.slash_confirm": ("get_pending", "resolve"),
     "tools.approval": ("resolve_gateway_approval",),
     "hermes_cli.config": ("load_config", "set_config_value"),

@@ -195,7 +195,20 @@ def available() -> bool:
     return runtime.any_active()
 
 
+def availability_changed() -> None:
+    """Drop the tool lists Hermes built before the hub came up or went down. The gateway builds one
+    while its platforms are still connecting; kept, it leaves the first chats without gadget tools."""
+    from model_tools import _clear_tool_defs_cache
+    from tools.registry import invalidate_check_fn_cache
+
+    invalidate_check_fn_cache()
+    _clear_tool_defs_cache()
+
+
 def register_tools(ctx) -> None:
+    from tools.registry import no_cache_check_fn
+
+    check_fn = no_cache_check_fn(available)  # reads a dict; a cached "no" would outlive the hub's start
     for schema, handler, emoji in (
         (DEVICES_SCHEMA, gadget_devices, "📟"),
         (DISPLAY_SCHEMA, gadget_display, "🖥️"),
@@ -203,4 +216,4 @@ def register_tools(ctx) -> None:
     ):
         ctx.register_tool(
             name=schema["name"], toolset=TOOLSET, schema=schema, handler=handler,
-            check_fn=available, description=schema["description"], emoji=emoji)
+            check_fn=check_fn, description=schema["description"], emoji=emoji)
